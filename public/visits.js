@@ -5,8 +5,11 @@
    event in its own colour, in the order they came. They sit side by side because they arrived
    side by side, never because they are tied: nothing joins two rows. The pills, one per kind with
    today's count (Visits, Views, then each event name), pick what is listed: press one or several,
-   "All" to list everything again. Click a row and it unfolds in place with everything that row
-   holds and today's counts around it (its page, its referrer, its country, its device); one open
+   "All" to list everything again. On a phone they keep to two lines and end in "+N more", which
+   unfolds the rest in place ("Less" folds them back); a pressed pill that would fall past the
+   second line is moved up into it, so a filter that is on is never out of sight. Click a row and
+   it unfolds in place with everything that row holds and today's counts around it (its page, its
+   referrer, its country, its device); one open
    at a time, its house and gate kept lit in the scene. Every row names its site. A row is rounded
    as the API rounds it (src/stats.js, `visits`): the minute, the device class, browser and system
    families; nothing joins two rows, so a view is never hung under a visit. Over the valley it
@@ -28,7 +31,8 @@
     /* o: { siteName(id), laneColor(id, ref), pageStats(id, path) -> { pv, loads, engaged } | null,
            openEvent(id, name), openDay(), totals(site | null) -> { visitors, pageviews, views, events, other }, onHover({ site, path, ref } | { site, path, view } | null) } */
     var $ = function (id) { return document.getElementById(id); };
-    var state = { rows: [], view: null, shown: PAGE, open: false, pulse: {}, row: null, pick: none(), past: null };
+    var state = { rows: [], view: null, shown: PAGE, open: false, pulse: {}, row: null, pick: none(), past: null, more: false };
+    var phone = window.matchMedia ? matchMedia('(max-width: 760px)') : null;   // style.css's phone width: the sheet
     try { localStorage.removeItem('footworn.visits.tab'); localStorage.removeItem('footworn.visits.hideviews'); } catch (e) { /* no storage */ }   // the two tabs' choices, gone with them
     var regionName = (function () { try { var d = new Intl.DisplayNames(['en'], { type: 'region' }); return function (c) { return d.of(c); }; } catch (e) { return function (c) { return c; }; } })();
     var reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -158,14 +162,59 @@
         return '<button type="button" data-pick="' + esc(key) + '" aria-pressed="' + (key === ALL ? !any : !!state.pick[key]) + '">' + dot + esc(label) +
           ' <b class="num' + (key !== ALL && now - (state.pulse[key] || 0) < PULSE ? ' pulse' : '') + '">' + fmt(n) + '</b></button>';
       };
-      $('visits-pills').innerHTML = pill(ALL, 'All', all, '') + pill(VISIT, 'Visits', by[VISIT], '<span class="dot"></span>') +
-        (by[VIEW] != null ? pill(VIEW, 'Views', by[VIEW], '<span class="dot hollow"></span>') : '') +
-        names.map(function (k) { return pill(k, k, by[k], '<span class="dot" data-c="' + tone(k) + '"></span>'); }).join('');
+      var pillOf = function (k) {
+        return k === ALL ? pill(ALL, 'All', all, '') : k === VISIT ? pill(VISIT, 'Visits', by[VISIT], '<span class="dot"></span>') :
+          k === VIEW ? pill(VIEW, 'Views', by[VIEW], '<span class="dot hollow"></span>') : pill(k, k, by[k], '<span class="dot" data-c="' + tone(k) + '"></span>');
+      };
+      var box = $('visits-pills');
+      var draw = function (order) { box.innerHTML = order.map(pillOf).join('') + '<button type="button" class="more" data-more hidden></button>'; };
+      var keys = [ALL, VISIT].concat(by[VIEW] != null ? [VIEW] : [], names);
+      draw(keys);
+      twoLines(box, keys, draw);
       var t = o.totals(state.view);
       $('visits-count').textContent = fmt(t.pageviews) + (t.pageviews === 1 ? ' visit · ' : ' visits · ') + fmt(t.views) + (t.views === 1 ? ' view · ' : ' views · ') +
         fmt(t.other) + (t.other === 1 ? ' event' : ' events') + ' today' +
         (all < t.pageviews + t.events ? ' · the latest ' + fmt(all) + ' kept' : '');
       paintList($('visits-list'), state.rows.filter(function (v) { return mine(v) && (!any || state.pick[kindOf(v)]); }), any ? 'None of these yet today.' : 'No visit yet today.');
+    }
+
+    /* The lines the pills take: one per distinct top among those shown. */
+    function lines(box) {
+      var tops = [];
+      Array.prototype.forEach.call(box.children, function (c) { if (!c.hidden && tops.indexOf(c.offsetTop) < 0) tops.push(c.offsetTop); });
+      return tops.length;
+    }
+    /* Hides the pills past the second line, keeping "+N more" on it; returns how many are kept. */
+    function cap(box, more) {
+      var b = box.querySelectorAll('[data-pick]'), n = b.length, second = [], keep = 0;
+      for (var i = 0; i < n; i++) { if (second.indexOf(b[i].offsetTop) < 0) { if (second.length === 2) break; second.push(b[i].offsetTop); } keep++; }
+      more.hidden = false; more.setAttribute('aria-expanded', 'false');
+      for (; keep > 1; keep--) {
+        for (var j = 0; j < n; j++) b[j].hidden = j >= keep;
+        more.textContent = '+' + (n - keep) + ' more';
+        more.setAttribute('aria-label', 'Show ' + (n - keep) + ' more ' + (n - keep === 1 ? 'kind' : 'kinds'));
+        if (lines(box) <= 2) break;
+      }
+      return keep;
+    }
+    /* On a phone the pills keep to two lines, the list gets the rest of the sheet (a busy day has
+       twenty kinds or more, eight lines on a phone). A pressed pill past the second line is moved up
+       into it, before the last ones kept; redrawn, the widths change, so it is measured again. On a
+       wide panel, or while the sheet is folded (nothing to measure), every pill shows. */
+    function twoLines(box, keys, draw) {
+      if (!phone || !phone.matches || !box.clientWidth || lines(box) <= 2) return;
+      var more = box.querySelector('[data-more]');
+      if (state.more) { more.hidden = false; more.textContent = 'Less'; more.removeAttribute('aria-label'); more.setAttribute('aria-expanded', 'true'); return; }
+      var order = keys.slice();
+      for (var pass = 0; pass < 3; pass++) {
+        var kept = cap(box, more);
+        var late = order.slice(kept).filter(function (k) { return state.pick[k]; });
+        if (!late.length) return;
+        var rest = order.filter(function (k) { return late.indexOf(k) < 0; }), at = Math.max(1, kept - late.length);
+        order = rest.slice(0, at).concat(late, rest.slice(at));
+        draw(order); more = box.querySelector('[data-more]');
+      }
+      cap(box, more);
     }
 
     /* Nothing is drawn while the panel is put away: `shown` catches up when it comes back. Live
@@ -216,16 +265,31 @@
       if (again) again.focus({ preventScroll: true });
     });
     $('visits-pills').addEventListener('click', function (e) {
+      if (e.target.closest('[data-more]')) {
+        state.more = !state.more; paint();
+        var m = $('visits-pills').querySelector('[data-more]:not([hidden])'); if (m) m.focus({ preventScroll: true });
+        return;
+      }
       var b = e.target.closest('[data-pick]'); if (!b) return;
       var k = b.dataset.pick;
       if (k === ALL) state.pick = none(); else if (state.pick[k]) delete state.pick[k]; else state.pick[k] = true;
       state.shown = PAGE; if (state.row) { state.row = null; o.onHover(null); } paint();
-      var again = $('visits-pills').querySelector('[data-pick="' + k.replace(/["\\]/g, '\\$&') + '"]'); if (again) again.focus({ preventScroll: true });
+      var again = $('visits-pills').querySelector('[data-pick="' + k.replace(/["\\]/g, '\\$&') + '"]');
+      if (again && again.hidden) again = $('visits-pills').querySelector('[data-more]');   // let go, it went back past the second line
+      if (again) again.focus({ preventScroll: true });
     });
     /* On a phone the panel is a sheet: its title folds it open and shut. */
     $('visits-fold').addEventListener('click', function () {
       state.open = !state.open; $('visits').classList.toggle('open', state.open);
       this.setAttribute('aria-expanded', String(state.open));
+      if (state.open) paint();   // the pills were folded away with the sheet: now they can be measured
+    });
+    /* The pills' two lines depend on the panel's width: drawn again when it changes (not its height,
+       which a phone's address bar changes while the page scrolls). */
+    var resized = null, wide = window.innerWidth;
+    window.addEventListener('resize', function () {
+      if (resized || window.innerWidth === wide) return;
+      resized = requestAnimationFrame(function () { resized = null; wide = window.innerWidth; if (!$('visits').hidden && state.past == null) paint(); });
     });
 
     return {
@@ -255,7 +319,7 @@
         state.pulse[kindOf(v)] = Date.now(); clearTimeout(pulsing); pulsing = setTimeout(paint, PULSE + 50);
         later();
       },
-      view: function (site) { state.view = site || null; state.shown = PAGE; state.row = null; state.pick = none(); o.onHover(null); paint(); },
+      view: function (site) { state.view = site || null; state.shown = PAGE; state.row = null; state.pick = none(); state.more = false; o.onHover(null); paint(); },
       clear: function () { state.rows = []; state.row = null; o.onHover(null); paint(); },
       /* The village is on a past day (its name, for the title), or back on today (null). */
       past: function (label) { state.past = label || null; state.row = null; o.onHover(null); paint(); },
