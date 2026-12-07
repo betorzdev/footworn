@@ -75,7 +75,9 @@ URL is a bookmark to a site, the open ledger, its range and an open event.
   the villager crossing, and picked of four decisions drawn running in `design/crossing`: each half on its own
   side, skis, the scarf of the site it leaves, an arch): an event whose `to` is another site's id, whatever its
   name, is no workshop; its villager skis from the page's door along the avenue to the border in its site's
-  colour, about three seconds, and the arrival on the other site (its referrer, as before) skis in from the
+  colour, three times a walker's pace (since 2026-12-07: at a fixed three seconds a half it went six or seven
+  times as fast, too fast to follow; the owner picked this of four speeds drawn running, so
+  about 6.5 s a half and 13 s from the click to the door), and the arrival on the other site (its referrer, as before) skis in from the
   border to its house in the same colour, waiting there while a crossing to it is still on its way (since
   2026-10-18: the new tab is often counted first, and the trip showed twice), so a crossing reads as one trip; over the
   avenue where two quarters meet, an arch with six lanterns a face lit for each side's crossings today and
