@@ -172,16 +172,19 @@ test('the summary: each closed day counted once per page, referrer, view and wor
   assert.equal(await rollUp(d1(), NOW), null);
 });
 
-test('the days of the history strip: counts per day, nothing else', async () => {
+test('the days of the history strip: counts per day and the gaps in them, nothing else', async () => {
   const rows = [{ day: '2026-10-04', visitors: 3, hits: 5 }, { day: '2026-10-05', visitors: 1, hits: 1 }];
-  const seen = {};
-  const db = { prepare(sql) { seen.sql = sql; return { bind(...args) { seen.args = args; return { all: async () => ({ results: rows }) }; } }; } };
+  const gaps = [{ day: '2026-10-04', since: 1, until: 2, hits: 4, visitors: 2, note: 'D1 daily cap' }];
+  const db = fakeDb([rows, gaps]);
   const out = await days(db, { site: 'one', from: '2026-09-06', to: '2026-10-05' });
-  assert.deepEqual(out, { site: 'one', from: '2026-09-06', to: '2026-10-05', days: rows });
-  assert.deepEqual(seen.args, ['one', '2026-09-06', '2026-10-05']);
-  assert.match(seen.sql, /SUM\(first\) AS visitors, COUNT\(\*\) AS hits/);
-  assert.match(seen.sql, /event IS NULL GROUP BY day ORDER BY day/);
-  for (const bad of [' ts', 'country', 'browser', 'width', 'path']) assert.ok(!seen.sql.includes(bad), bad);
+  assert.deepEqual(out, { site: 'one', from: '2026-09-06', to: '2026-10-05', days: rows, gaps });
+  const [counts, notes] = db.seen;
+  assert.deepEqual(counts.args, ['one', '2026-09-06', '2026-10-05']);
+  assert.deepEqual(notes.args, ['one', '2026-09-06', '2026-10-05']);
+  assert.match(counts.sql, /SUM\(first\) AS visitors, COUNT\(\*\) AS hits/);
+  assert.match(counts.sql, /event IS NULL GROUP BY day ORDER BY day/);
+  assert.match(notes.sql, /FROM gaps WHERE site = \?1 AND day BETWEEN \?2 AND \?3/);
+  for (const bad of [' ts', 'country', 'browser', 'width', 'path']) assert.ok(!counts.sql.includes(bad), bad);
 });
 
 test('what never comes live: today\'s loads and used loads, and yesterday up to this time of day', async () => {

@@ -2,7 +2,9 @@
    button (its height that day's visitors, today's hollow: still being counted); press one and the
    village is turned back to that day, as it ended. ‹ › step a day, the date field goes to any
    day, Today comes back. Over the valley the bars add every site up; in a village they are that
-   site's. All of it counts per day, from /api/days. The strip shows while History is pressed in
+   site's. All of it counts per day, from /api/days, with the times the counter was down (its
+   `gaps`): what they missed, estimated, is a hatched top on the day's bar and a "+~N" in the
+   readout, beside the counts and never in them. The strip shows while History is pressed in
    the dock (remembered on this browser) and whenever a past day is on screen; putting it away
    comes back to today. */
 (function () {
@@ -14,7 +16,7 @@
   window.FootwornHistory = function (o) {
     /* o: { api(path) -> Promise<json>, sites() -> [{ id }], failed(e, again), onDay(day | null), onToggle() } */
     var $ = function (id) { return document.getElementById(id); };
-    var madridDay = window.FootwornClock.day;   // Madrid's, as the API's days
+    var madridDay = window.FootwornClock.day, gapOf = window.FootwornClock.gap;   // Madrid's, as the API's days
     function addDays(iso, n) { return new Date(Date.parse(iso) + n * DAY_MS).toISOString().slice(0, 10); }
     function isDay(s) { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return false; var t = Date.parse(s); return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === s; }   // a real day: no 31st of February
     function fmt(n) { return (n || 0).toLocaleString('en'); }
@@ -27,8 +29,8 @@
     function name(day) { return LONG.format(new Date(Date.parse(day))); }
 
     /* `day`: the day on screen, null for today. `to`: the last day of the bars. `by`: per site,
-       per day, the row /api/days gave. */
-    var state = { open: remembered(), day: null, view: null, to: madridDay(), today: madridDay(), by: Object.create(null), n: 0 };
+       per day, the row /api/days gave; `gaps`: per site, its gaps in the bars' days. */
+    var state = { open: remembered(), day: null, view: null, to: madridDay(), today: madridDay(), by: Object.create(null), gaps: Object.create(null), n: 0 };
     function count() { return window.innerWidth < 760 ? 30 : 60; }
     function shown() { return state.open || !!state.day; }
     function val(day) {
@@ -39,6 +41,14 @@
       });
       return t;
     }
+    /* The gaps of a day for the site in view, or every site's added up; null when there is none. */
+    function gap(day) {
+      var list = [];
+      Object.keys(state.gaps).forEach(function (id) { if (!state.view || id === state.view) list = list.concat(state.gaps[id]); });
+      return gapOf(list, day);
+    }
+    /* "104 +~10": a count and, when the counter was down that day, what it missed. */
+    function plus(n, g, key) { return fmt(n) + (g && g.known ? ' +~' + fmt(g[key]) : ''); }
 
     /* The bars' days, for every site (the valley adds them up). A window moved meanwhile wins. */
     var seq = 0;
@@ -49,33 +59,38 @@
         return o.api('/api/days?site=' + encodeURIComponent(s.id) + '&from=' + from + '&to=' + to);
       })).then(function (answers) {
         if (mine !== seq) return;
-        var by = Object.create(null);   // no prototype: a site may be called `constructor`
-        answers.forEach(function (a, i) { var m = by[sites[i].id] = {}; (a.days || []).forEach(function (d) { m[d.day] = d; }); });
-        state.by = by; paint();
+        var by = Object.create(null), gaps = Object.create(null);   // no prototype: a site may be called `constructor`
+        answers.forEach(function (a, i) { var m = by[sites[i].id] = {}; (a.days || []).forEach(function (d) { m[d.day] = d; }); gaps[sites[i].id] = a.gaps || []; });
+        state.by = by; state.gaps = gaps; paint();
       }).catch(function (e) { if (mine === seq) o.failed(e, load); });
     }
 
     function readout(day) {
-      var v = val(day), today = day === madridDay();
-      $('strip-n').textContent = (today ? 'Today' : SHORT.format(new Date(Date.parse(day)))) + ' · ' + plural(v.visitors, 'visitor', 'visitors') + (today ? ' so far' : '') + ' · ' + plural(v.hits, 'pageview', 'pageviews');
+      var v = val(day), g = gap(day), today = day === madridDay();
+      $('strip-n').textContent = (today ? 'Today' : SHORT.format(new Date(Date.parse(day)))) + ' · ' + plus(v.visitors, g, 'visitors') + (v.visitors === 1 && !(g && g.known) ? ' visitor' : ' visitors') + (today ? ' so far' : '') +
+        ' · ' + plus(v.hits, g, 'hits') + (v.hits === 1 && !(g && g.known) ? ' pageview' : ' pageviews') + (g ? ' · counter down ' + g.when : '');
     }
     function paint() {
       if ($('strip').hidden) return;
       var n = state.n = count(), today = madridDay(), sel = state.day || today, max = 1, html = '', k, d;
-      for (k = 0; k < n; k++) max = Math.max(max, val(addDays(state.to, -k)).visitors);
+      for (k = 0; k < n; k++) { d = addDays(state.to, -k); var mg = gap(d); max = Math.max(max, val(d).visitors + (mg ? mg.visitors : 0)); }
       for (k = n - 1; k >= 0; k--) {
         d = addDays(state.to, -k);
-        var v = val(d), date = new Date(Date.parse(d)), dom = date.getUTCDate();
+        var v = val(d), g = gap(d), date = new Date(Date.parse(d)), dom = date.getUTCDate();
         /* Under the bars: the month at its first day, the day of the month at each Monday clear of it. */
         var tick = dom === 1 ? MONTH.format(date) : date.getUTCDay() === 1 && dom > 3 && dom < 27 ? String(dom) : '';
         html += '<button type="button" class="day' + (d === today ? ' today' : '') + '" data-day="' + d + '" aria-pressed="' + (d === sel) + '" tabindex="' + (d === sel ? 0 : -1) + '"' +
-          (tick ? ' data-tick="' + tick + '"' : '') + ' aria-label="' + name(d) + ', ' + plural(v.visitors, 'visitor', 'visitors') + '"><i data-h="' + Math.round(100 * v.visitors / max) + '"></i></button>';
+          (tick ? ' data-tick="' + tick + '"' : '') + ' aria-label="' + name(d) + ', ' + plural(v.visitors, 'visitor', 'visitors') +
+          (g ? '; counter down ' + g.when + (g.known ? ', about ' + fmt(g.visitors) + ' more visitors not counted' : '') : '') + '">' +
+          /* what a gap missed: hatched, on top of what was counted (style.css keeps it in sight however small) */
+          (g ? '<b class="miss" data-h="' + (100 * g.visitors / max).toFixed(1) + '"></b>' : '') +
+          '<i data-h="' + (100 * v.visitors / max).toFixed(1) + '"></i></button>';
       }
       /* A repaint rebuilds the bars: the keyboard's focus goes back to the day on screen. */
       var bars = $('strip-bars'), had = bars.contains(document.activeElement);
       bars.innerHTML = html;
       /* Heights from script, not inline style: the dashboard's CSP allows no inline code. */
-      Array.prototype.forEach.call(bars.querySelectorAll('i'), function (i) { i.style.height = i.dataset.h + '%'; });
+      Array.prototype.forEach.call(bars.querySelectorAll('i, .miss'), function (i) { i.style.height = i.dataset.h + '%'; });
       if (had) { var b = bars.querySelector('[aria-pressed="true"]'); if (b) b.focus({ preventScroll: true }); }
       var input = $('strip-input'), later = $('strip-later');
       input.min = addDays(today, -EARLIEST); input.max = today;
@@ -153,6 +168,8 @@
         paint();
         if (changed) o.onToggle();
       },
+      /* The gaps of a day the bars hold, for the site in view or every site: { visitors, hits, known, when } or null. */
+      gap: gap,
       /* The site in view (its bars alone), or null over the valley (every site's, added up). */
       view: function (site) { site = site || null; if (site !== state.view) { state.view = site; paint(); } },
       /* The counts moved on (a reload, midnight): bars that ended today still end today. */

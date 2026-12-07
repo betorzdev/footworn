@@ -12,6 +12,7 @@
     "migrate": "wrangler d1 migrations apply DB --remote",
     "site:add": "node tools/site-add.js",
     "site:icon": "node tools/site-icon.js",
+    "gap:add": "node tools/gap-add.js",
     "smoke": "node tools/smoke.js"
   },
   "devDependencies": {

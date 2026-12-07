@@ -314,7 +314,7 @@
     paintPanel();
     $('title').textContent = inSite ? siteName(state.site) : 'Your sites';
     var past = state.viewDay;
-    $('sub').textContent = past ? strip.name(past) + ' · ' + past + ' Madrid time · a past day, as it ended'
+    $('sub-day').textContent = past ? strip.name(past) + ' · ' + past + ' Madrid time · a past day, as it ended'
       : 'Today · ' + (state.day || madridDay()) + ' Madrid time · ' + (inSite ? (touch ? 'tap' : 'hover') + ' the houses, gates and stalls · drag to look round' : 'pick a quarter');
     $('ui').classList.toggle('past', !!past);
     $('s-when').textContent = past ? ' that day' : ' today';
@@ -325,12 +325,18 @@
   function paintStats() {
     if (!state.started) return;
     var t = scene.stats(state.site);
+    /* a past day the counter was down on (the strip's `gaps`): what it missed, estimated, beside the counts */
+    var g = state.viewDay ? strip.gap(state.viewDay) : null, est = function (n) { return g && g.known ? '+~' + fmt(n) : ''; };
     put('s-visitors', fmt(t.visitors));
+    put('e-visitors', est(g && g.visitors));
     put('s-hits', fmt(t.pageviews));
+    put('e-hits', est(g && g.hits));
+    put('sub-gap', g ? ' · counter down ' + g.when : '');
     put('s-views', fmt(t.views));
     put('s-events', fmt(t.other));   // `events` counts the views too
     var label = (state.site ? siteName(state.site) : 'All sites') + (state.viewDay ? ' on ' + strip.name(state.viewDay) : ' today') + ': ' + fmt(t.visitors) + ' visitors, ' +
-      fmt(t.pageviews) + ' pageviews, ' + fmt(t.views) + ' views, ' + fmt(t.other) + ' other events. The ledger has every count as a table.';
+      fmt(t.pageviews) + ' pageviews, ' + fmt(t.views) + ' views, ' + fmt(t.other) + ' other events.' +
+      (g ? ' The counter was down ' + g.when + (g.known ? ': about ' + fmt(g.visitors) + ' visitors and ' + fmt(g.hits) + ' pageviews not counted.' : '.') : '') + ' The ledger has every count as a table.';
     if (label !== shown.scene) { shown.scene = label; $('scene').setAttribute('aria-label', label); }
   }
   /* Asked twice a second, written only when a number changed. */

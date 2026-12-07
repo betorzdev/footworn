@@ -31,6 +31,11 @@ for (const [id, name, style] of [['one', 'Site One', 'umbra'], ['two', 'Site Two
   const r = spawnSync('node', ['tools/site-add.js', id, name, `https://${id}.example`, ...(style ? ['--style', style] : []), '--persist-to', PERSIST], { stdio: 'pipe', encoding: 'utf8' });
   if (r.status) { console.error(r.stdout, r.stderr); process.exit(1); }
 }
+/* A time the counter was down, noted by hand (tools/gap-add.js): one kept, one added and removed. */
+for (const extra of [['2026-01-10 22:25', '2026-01-11 00:00', '--pageviews', '27', '--visitors', '13', '--note', "D1's daily cap"], ['2026-01-10 09:00', '2026-01-10 10:00'], ['2026-01-10 09:00', '--remove']]) {
+  const r = spawnSync('node', ['tools/gap-add.js', 'one', ...extra, '--persist-to', PERSIST], { stdio: 'pipe', encoding: 'utf8' });
+  if (r.status) { console.error(r.stdout, r.stderr); process.exit(1); }
+}
 
 const workerdBefore = new Set(pids());
 /* wrangler's own entry, not npx's wrapper: then `dev.pid` is wrangler itself and a signal reaches it. */
@@ -198,6 +203,10 @@ try {
   assert.equal(sc.past, false, 'scene of today is not past');
   assert.equal((await api('/api/scene?site=one&day=2999-01-01')).day, today, 'a day to come is today');
   assert.deepEqual((await api(`/api/days?site=one&from=${yesterday}&to=${today}`)).days, [{ day: today, visitors: 3, hits: 4 }], 'days of the strip');
+  assert.deepEqual((await api('/api/days?site=one&from=2026-01-01&to=2026-01-31')).gaps,
+    [{ day: '2026-01-10', since: Date.UTC(2026, 0, 10, 21, 25) / 1000, until: Date.UTC(2026, 0, 10, 23) / 1000, hits: 27, visitors: 13, note: "D1's daily cap" }], 'the gaps of the strip, noted by hand');
+  assert.deepEqual((await api('/api/days?site=two&from=2026-01-01&to=2026-01-31')).gaps, [], 'a gap is its site\'s');
+  assert.deepEqual((await api('/api/stats?site=one&from=2026-01-01&to=2026-01-31')).gaps.map(g => [g.day, g.hits, g.visitors]), [['2026-01-10', 27, 13]], 'the ledger\'s days carry the gaps too');
 
   // Today's visits, one by one, rounded: the minute, never the second or the width.
   const vs = await api('/api/visits?site=one');
