@@ -129,8 +129,8 @@ URL is a bookmark to a site, the open ledger, its range and an open event.
   Pointing at a row rings its house and gate in the scene, or a view's house and stall.
 - Sound (since 2026-10-05; the owner heard three directions and picked steps and bells, one
   stroke at midnight, no wind bed), off until the dock's Sound button asks for it and remembered
-  on that browser: what the scene shows, for the ear. Two steps in the snow at the gate (their
-  colour is the gate), a hand bell at the door (its pitch is the page, a pentatonic scale, the
+  on that browser: what the scene shows, for the ear, one sound for each thing where it ends (the
+  steps at the gate went on 2026-12-07: a visit sounded twice). A hand bell at the door (its pitch is the page, a pentatonic scale, the
   top page the lowest; an octave answers for a new visitor), a wind chime at the stall, the
   three knocks of work at a workshop, one stroke of the tower at UTC midnight; each village from its side of the
   valley. Synthesised with Web Audio (`public/sound.js`), no files. A busy moment sounds four

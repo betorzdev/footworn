@@ -81,7 +81,7 @@ errors, loading state, URL state, reduced motion, focus rings and press feedback
   villager skis to the border, the arrival skis in from it, an arch counts both ways. Seen and left
   out: the click walking the whole way (the arrival then not walked), the arrival from the other
   square as before, walking instead of skis, the scarf of the site it goes to, a signpost, a line on
-  the sign only. Still open: no sound of its own (the arrival keeps the gate's steps; the click is
+  the sign only. Still open: no sound of its own (the arrival rings its door's bell; the click is
   silent); `to` takes the site's id only, not one of its hosts; an arch stands on every avenue, with
   its lanterns dark while nobody crossed.
 - **Sky by the clock**: done on 2026-10-06 ("polar day": `LIGHTS` and `DAY` in `public/village.js`,

@@ -110,9 +110,8 @@ view. Hover, or tap, a house, a gate, a stall or a workshop for its numbers. At 
 (the day's cut) the windows go dark from the top down and the day starts again.
 
 **Sound**, off until its button in the dock asks for it, says the same for the ear, for a
-dashboard left on a second screen: two steps in the snow when a villager comes through a gate
-(each gate has its own, darker or brighter), a hand bell when they reach the house (the page is
-the pitch, the top page the lowest; a new visitor's bell is answered an octave up), a wind chime
+dashboard left on a second screen, one sound for each thing where it ends: a hand bell when a
+visit's villager reaches the house (the page is the pitch, the top page the lowest; a new visitor's bell is answered an octave up), a wind chime
 at the stall, three knocks of work at a workshop, and one stroke of the tower at midnight in Madrid. Each quarter
 sounds from its side of the city. All of it is synthesised in the browser (Web Audio, no
 files); nothing plays between visits, and the audio goes to sleep a few seconds after the last
