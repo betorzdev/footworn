@@ -119,7 +119,10 @@ URL is a bookmark to a site, the open ledger, its range and an open event.
   its referrer's gate colour, and between them, lighter and stepped in, the views opened in a page
   (`screen` events with a `view`), and every other event in its own colour with its properties;
   every row with its country's flag. A pill per kind with today's count (*Visits*, *Views*, then
-  each event name) picks what is listed, *All* lists everything; a click unfolds a row with every
+  each event name) picks what is listed, *All* lists everything (on a phone, since 2026-12-07, the
+  pills keep to two lines and end in *+N more*, which unfolds the rest in place, a pressed pill moved
+  up into them: with twenty kinds they took 268 of the sheet's 506 px and left the list four rows;
+  the owner picked this of five options drawn on phones); a click unfolds a row with every
   field it holds and today's counts around it (page, referrer, country, device), an open event
   linking to the ledger's event detail. Every row names its site. Rounded so a row is not a fingerprint (the minute, the device class, browser and
   system families; no width, no second, no id), never joining a view to a visit, empty at UTC midnight.

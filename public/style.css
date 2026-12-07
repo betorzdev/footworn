@@ -227,6 +227,9 @@ input {
 .pills button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
 .pills b { font-weight: 600; transition: color var(--t-base); }
 .pills b.pulse { color: var(--accent); }
+.pills button[hidden] { display: none; }
+/* "+N more" and "Less", ending the pills' second line on a phone (visits.js, twoLines). */
+.pills .more { color: var(--muted); border-style: dashed; }
 .visit .props { font-size: var(--fs-xs); margin-left: var(--s-1); }
 @media (hover: hover) and (pointer: fine) { .visit:hover { background: var(--hover); } .tabs button:not([aria-selected="true"]):hover { color: var(--text); } .pills button:not([aria-pressed="true"]):hover { background: var(--hover); } }
 
