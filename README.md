@@ -249,7 +249,7 @@ flowchart LR
   d1 -- "GET /api/scene<br>GET /api/stats<br>GET /api/event" --> dash["the dashboard<br><sub>bearer token</sub>"]
   worker -- "each counted hit<br><sub>path, ref, device, first, country, event</sub>" --> live["Live<br><sub>Durable Object, stores nothing</sub>"]
   live -- "WebSocket /live<br><sub>60 s ticket</sub>" --> dash
-  cron["nightly cron"] -. "new salt, forget today’s hashes,<br>drop hits past 25 months" .-> d1
+  cron["nightly cron"] -. "new salt, forget today’s hashes,<br>sum the closed day, drop hits past 25 months" .-> d1
 ```
 
 The IP and the User-Agent are read once, to derive browser and OS families and the daily
@@ -273,7 +273,8 @@ npm run dev                           # http://localhost:8787
   tab to watch the hits come in.
 - `/privacy` is the public notice.
 - `curl 'http://localhost:8787/cdn-cgi/local/scheduled?time=<ms>'` runs the nightly cron by hand: at a
-  `time` past Madrid's midnight it rotates the salt; within the day it only drops old hits.
+  `time` past Madrid's midnight it rotates the salt; either way it drops old hits and sums the
+  closed days not summed yet (`src/rollup.js`).
 
 `npm test` is the unit suite, `npm run smoke` the end-to-end run (a throwaway local D1 through
 `wrangler dev`); `.github/workflows/ci.yml` runs both on every push. `.claude/` holds the hooks
@@ -298,9 +299,13 @@ Free plan room: 100 000 requests/day and 100 000 D1 writes/day; a pageview costs
 an event one, so about 50 000 pageviews a day. The live view adds one Durable Object request per
 counted hit (100 000 a day on the free plan, the same ceiling); an open dashboard's socket
 hibernates between hits and costs nothing while idle. D1 reads (5 million rows a day) go to the
-dashboard: it reads every village once when it opens, comes back or misses hits (a few thousand
-rows per site), then only what never comes live every five minutes (`/api/used`: today's and
-yesterday's pageviews); every read of `hits` stays on its days through an index
+dashboard: it reads every village once when it opens, comes back or misses hits, then only what
+never comes live every five minutes (`/api/used`: today's and yesterday's pageviews). A village
+reads its 6 closed days from `daily`, a few hundred rows that the nightly cron sums once
+(`src/rollup.js`), and today's hits once, counted in the Worker: about as many rows as the site
+had hits today, where reading the week from `hits` cost every hit of the 7 days several times
+over (tens of thousands of rows a load for a site with 2 000 hits a day, which put a dashboard
+opened often past the daily cap). Every read of `hits` and `daily` stays on its days through an index
 (`test/plans.test.js`). The first `npm run deploy` creates the
 Durable Object (the `[[migrations]]` in `wrangler.toml`). Retention is `RETENTION_MONTHS` in
 `wrangler.toml` (25, the AEPD’s cap).
@@ -357,6 +362,7 @@ src/collect.js    a posted body → a row of hits (validation, referrer, device,
 src/ua.js         User-Agent → browser/OS families; the bot filter
 src/visitor.js    the daily salt and the "first today" flag
 src/stats.js      the API's queries
+src/rollup.js     the closed days' counts (`daily`), summed by the nightly cron, read by the village
 src/live.js       the live view: what a live message carries, and the Live Durable Object that relays it
 src/ticket.js     the live socket's 60-second ticket
 src/auth.js       the bearer check

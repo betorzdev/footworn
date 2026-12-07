@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { stats, eventStats, scene, used, days, visits } from '../src/stats.js';
+import { rollUp } from '../src/rollup.js';
+import { nightly } from '../src/index.js';
+import { d1 } from './d1.js';
 
 /* D1 bills every row a query reads, and the dashboard left open asks again and again: each read
    of `hits` has to be held to its days by an index, never to every row the site ever had. The
@@ -25,7 +28,7 @@ function recorder() {
 const NOW = Date.UTC(2026, 9, 5, 12, 0, 30);
 const range = { site: 'one', from: '2026-09-06', to: '2026-10-05' };
 
-test('every read of hits is held to its days by an index', async () => {
+test('every read of hits and of the summary is held to its days by an index', async () => {
   const db = recorder();
   await stats(db, range);
   await eventStats(db, { ...range, name: 'copy' });
@@ -33,13 +36,28 @@ test('every read of hits is held to its days by an index', async () => {
   await used(db, { site: 'one', now: NOW });
   await days(db, range);
   await visits(db, { site: 'one', now: NOW });
+  /* the summary and the nightly cron, on a real database so that they have a site to go through */
+  const real = d1(), prepare = real.prepare;
+  real.sqlite.exec(`INSERT INTO sites (id, name, origins) VALUES ('one', 'One', 'https://one.example');
+                    INSERT INTO hits (site, ts, day, path) VALUES ('one', 1790000000, '2026-09-20', '/')`);
+  real.prepare = sql => { const st = prepare(sql); return { ...st, bind: (...a) => { const b = st.bind(...a); db.seen.push(b); return b; } }; };
+  await rollUp(real, NOW);
+  await scene(real, { site: 'one', now: NOW });
+  await nightly({ DB: real, RETENTION_MONTHS: '25' }, new Date(NOW));
+  assert.ok(db.seen.some(st => /INSERT INTO daily/.test(st.sql)) && db.seen.some(st => /FROM daily/.test(st.sql)));
   assert.ok(db.seen.length > 30);
   for (const { sql, args } of db.seen) {
+    if (!/\b(hits|daily)\b/.test(sql)) continue;   // `meta` and `sites`: a handful of rows
+    /* each site's first day, before the summary's first run: the first entry of (site, day), one row */
+    if (/^SELECT MIN\(day\) AS day FROM hits WHERE site = \?1$/.test(sql)) {
+      assert.deepEqual(sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args).map(r => r.detail), ['SEARCH hits USING COVERING INDEX hits_site_day (site=?)']);
+      continue;
+    }
     const plan = sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args).map(r => r.detail);
-    const reads = plan.filter(d => /^(SCAN|SEARCH) hits\b/.test(d));
+    const reads = plan.filter(d => /^(SCAN|SEARCH) (hits|daily)\b/.test(d));
     assert.ok(reads.length, sql);
     /* the day `$engaged` started: the first entry of (site, event, day), one row */
     if (/MIN\(day\)/.test(sql)) { assert.deepEqual(reads, ['SEARCH hits USING COVERING INDEX hits_site_event (site=? AND event=?)']); continue; }
-    for (const d of reads) assert.match(d, /^SEARCH hits USING .*\bday[=><]/, `${d}\n${sql}`);
+    for (const d of reads) assert.match(d, /^SEARCH (hits|daily) USING .*\bday[=><]/, `${d}\n${sql}`);
   }
 });

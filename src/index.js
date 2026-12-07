@@ -8,6 +8,7 @@ import { firstToday, saltFor } from './visitor.js';
 import { dayOf } from './clock.js';
 import { authorized } from './auth.js';
 import { sites, stats, eventStats, scene, used, days, visits, icon } from './stats.js';
+import { rollUp, behind } from './rollup.js';
 import { publish } from './live.js';
 import { makeTicket, checkTicket } from './ticket.js';
 import { readCapped } from './body.js';
@@ -62,8 +63,10 @@ async function collect(request, env, ctx) {
   /* A reload (`rl`, from the tracker) is the same visit again: dropped, unless it is this
      visitor's first pageview of the day (a tab left open overnight, a phone restoring a tab). */
   if (body.rl === 1 && !hit.event && !hit.first) return empty();
+  /* Only while the site is still there, in the same statement: a hit that arrives while its site is
+     removed is not left behind with no site, out of the nightly cron's reach (it deletes site by site). */
   await env.DB.prepare(`INSERT INTO hits (site, ts, day, path, event, props, ref, browser, os, device, width, country, lang, first)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+                        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14 WHERE EXISTS (SELECT 1 FROM sites WHERE id = ?1)`)
     .bind(hit.site, hit.ts, hit.day, hit.path, hit.event, hit.props ? JSON.stringify(hit.props) : null, hit.ref,
           hit.browser, hit.os, hit.device, hit.width, hit.country, hit.lang, hit.first)
     .run();
@@ -146,7 +149,7 @@ async function writeSite(request, env, url) {
   return json({ error: 'method' }, 405);   // every other path under /api/ is a read
 }
 
-async function api(request, env, url) {
+async function api(request, env, url, ctx) {
   if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
   if (request.method !== 'GET') return writeSite(request, env, url);
   if (url.pathname === '/api/sites') return json(await sites(env.DB));
@@ -156,7 +159,10 @@ async function api(request, env, url) {
   if (url.pathname === '/api/stats') return json(await stats(env.DB, { site, ...range(url) }));
   if (url.pathname === '/api/scene') {
     const day = url.searchParams.get('day');   // a day before today: the village as it was; anything else is today
-    return json(await scene(env.DB, { site, day: DAY.test(day || '') ? day : undefined }));
+    const out = await scene(env.DB, { site, day: DAY.test(day || '') ? day : undefined });
+    /* the closed days not summed yet (src/rollup.js): summed after answering, so the next load reads them cheaply */
+    if (ctx) ctx.waitUntil(behind(env.DB).then(late => late && rollUp(env.DB)).catch(e => logError('rollup', e)));
+    return json(out);
   }
   if (url.pathname === '/api/used') return json(await used(env.DB, { site }));
   if (url.pathname === '/api/icon') {
@@ -175,8 +181,9 @@ async function api(request, env, url) {
   return json({ error: 'not found' }, 404);
 }
 
-/* Drops hits older than RETENTION_MONTHS and, once Madrid's day has turned, rotates the salt and
-   forgets the day's hashes. The cron fires at 22:00 and 23:00 UTC, one of which is Madrid's
+/* Drops hits (and their days' counts) older than RETENTION_MONTHS, sums the closed days
+   (src/rollup.js) and, once Madrid's day has turned, rotates the salt and forgets the day's
+   hashes. The cron fires at 22:00 and 23:00 UTC, one of which is Madrid's
    midnight (summer and winter): the other finds the salt already the day's, and keeps it. */
 export async function nightly(env, now = new Date()) {
   const day = dayOf(Math.floor(now.getTime() / 1000));
@@ -184,7 +191,16 @@ export async function nightly(env, now = new Date()) {
   const months = parseInt(env.RETENTION_MONTHS, 10) || 25;
   const d = new Date(Date.parse(day));
   const cutoff = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - months, d.getUTCDate())).toISOString().slice(0, 10);
-  await env.DB.prepare('DELETE FROM hits WHERE day < ?').bind(cutoff).run();
+  /* site by site, so each delete goes through its (site, day) index instead of reading every hit
+     kept; a site's hits go with the site (src/sites.js, removeSite) and none is written without
+     one (collect), so none is left out */
+  const ids = ((await env.DB.prepare('SELECT id FROM sites').all()).results || []).map(s => s.id);
+  if (ids.length) await env.DB.batch(ids.flatMap(id => [
+    env.DB.prepare('DELETE FROM hits WHERE site = ?1 AND day < ?2').bind(id, cutoff),
+    env.DB.prepare('DELETE FROM daily WHERE site = ?1 AND day < ?2').bind(id, cutoff),   // the counts go with the hits they came from
+  ]));
+  /* the day that just closed, counted once (src/rollup.js); a failure only leaves `scene` reading it from `hits` */
+  await rollUp(env.DB, now.getTime()).catch(e => logError('nightly', e));
 }
 
 /* One structured line per failure; Workers Logs indexes the fields. Nothing about the visitor. */
@@ -209,7 +225,7 @@ export default {
     }
     if (url.pathname.startsWith('/api/')) {
       if (!['GET', 'PUT', 'POST', 'DELETE'].includes(request.method)) return json({ error: 'method' }, 405);
-      try { return await api(request, env, url); } catch (e) { logError(url.pathname, e); return json({ error: 'internal' }, 500); }
+      try { return await api(request, env, url, ctx); } catch (e) { logError(url.pathname, e); return json({ error: 'internal' }, 500); }
     }
     return new Response('Not found', { status: 404 });
   },

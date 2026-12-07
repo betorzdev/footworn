@@ -133,5 +133,11 @@ Done that day: the *used* rate (`$engaged`) and link tags (`?ref=`, `?utm_source
 
 ## Later, by anyone
 
+- **The ledger from `daily` too** (noted 2026-12-07, when the village moved to it): `/api/stats`
+  still counts every hit of its range for each dimension. It was not among the D1 reads that
+  filled the daily cap (the village was), but a long range opened often would be. Its browsers,
+  systems, devices, countries, languages, visitors per value, hours, weekdays and widths are not
+  in `daily`: they would need kinds of their own (counts per day, as the AEPD's guide allows).
+
 - **`.claude/rules/` with path scoping** if `CLAUDE.md` grows past about 80 lines.
 - **Superpowers** (Jesse Vincent) is not planned: its value is in large, multi-agent projects.
