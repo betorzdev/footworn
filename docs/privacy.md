@@ -19,7 +19,14 @@ maps to it.
 | `lang`                     | Part of the browser's description (its language setting)            |
 | `first`                    | The daily "unique visitor" flag (a count, not an identifier)        |
 
-Besides the hits, `sites` keeps each site's own configuration, set by its owner from the
+Besides the hits, `daily` keeps each closed day's counts, worked out from them once by the
+nightly cron (`src/rollup.js`) so the dashboard does not count every hit of the week again on
+each load: per site, day and one value (a page, a referrer host, a view, an event's name), how
+many pageviews, views or events it had. They are the counts the API already answers, "por página
+y agregadas diariamente" as the guide puts it; there is nothing in them about a visitor, and
+they are deleted with the hits they came from (retention below, and when a site is removed).
+
+`sites` keeps each site's own configuration, set by its owner from the
 dashboard's Sites panel (or `npm run site:add`, `site:icon`): its name, the Origins allowed to
 count, the look of its village (`style`, the kit; `tint`, its colour; `hue` and `shade`, how the
 kit's palette is turned; `pieces`, the parts of the village set apart from its kit) and the
@@ -120,7 +127,8 @@ event and for a view opened inside a page, per page and per property value as we
 1. **Inform**: the site's privacy notice names the counter and what it collects, and links to
    `/privacy` (served from `public/privacy.html`).
 2. **No long-lived identifiers**: Footworn sets nothing in the browser at all.
-3. **Retention ≤ 25 months**: `RETENTION_MONTHS` in `wrangler.toml` (25), applied nightly.
+3. **Retention ≤ 25 months**: `RETENTION_MONTHS` in `wrangler.toml` (25), applied nightly to
+   the hits and to their days' counts in `daily`.
 4. **Review it periodically**: this file and the schema are the record of what is kept.
 
 Cloudflare acts as a processor (its DPA covers GDPR art. 28; the D1 database is created with

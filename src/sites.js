@@ -90,6 +90,7 @@ export async function removeSite(db, id) {
   return db.batch([
     db.prepare('DELETE FROM hits WHERE site = ?').bind(id),
     db.prepare('DELETE FROM seen WHERE site = ?').bind(id),
+    db.prepare('DELETE FROM daily WHERE site = ?').bind(id),   // its closed days' counts (src/rollup.js)
     db.prepare('DELETE FROM sites WHERE id = ?').bind(id),
   ]);
 }

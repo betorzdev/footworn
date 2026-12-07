@@ -44,6 +44,25 @@ const DIMS = ['path', 'ref', 'browser', 'os', 'device', 'country', 'lang'];
    had, whatever the days asked (test/plans.test.js). */
 const USER = "(+event IS NOT NULL AND event NOT LIKE '$%')";
 const ENGAGED = "(event IS '$engaged')";  // IS, not =: 0 on a pageview, never NULL
+/* A view: a `screen` event whose `view` is text (one that is not text is no view). */
+const VIEW = "event = 'screen' AND json_type(props, '$.view') = 'text'";
+/* A crossing: an event (no view) whose `to` is the id of another of the sites, whatever it is
+   called. `?1` is the site. */
+const TO = "json_type(props, '$.to') = 'text' AND json_extract(props, '$.to') IN (SELECT id FROM sites WHERE id <> ?1)";
+const CROSS = `${USER} AND NOT COALESCE(${VIEW}, 0) AND ${TO}`;
+/* Every other event of the site's own: a workshop. A `screen` with no props is an event, not a view. */
+const OTHER = `${USER} AND NOT COALESCE(${VIEW}, 0) AND NOT COALESCE(${TO}, 0)`;
+
+/* What src/rollup.js counts per closed day, each kind with the rows it counts (bound to the site,
+   `?1`, and a range of days, `?2` to `?3`): what the village draws of its 7 days. */
+export const KINDS = {
+  page: { value: 'path', where: 'event IS NULL' },
+  ref: { value: 'ref', where: 'event IS NULL AND ref IS NOT NULL' },
+  view: { value: "json_extract(props, '$.view')", where: VIEW },
+  event: { value: '+event', where: OTHER },   // `+`: off the (site, event, day) index, as USER says
+};
+/* The last day src/rollup.js has counted, in `meta`. */
+export const ROLLED = 'rolled';
 
 /* The "used" rate counts only pageviews since the tracker first sent `$engaged` for this site:
    `loads`. Older pageviews could never have one, and would dilute the rate. Returns the SQL
@@ -146,62 +165,97 @@ export async function eventStats(db, { site, name, from, to }) {
    - `week`: the pageviews (`hits`) and views opened (`views`) of the 7 days, uncut: the
      village is as big as they are.
    With a `day` before today (`past` in the answer) it is the village as that day ended: "today"
-   is that day, the 7 days are the ones that end on it, and "yesterday" the whole day before. */
+   is that day, the 7 days are the ones that end on it, and "yesterday" the whole day before.
+
+   What it reads, as D1 bills it by the row: the 7 days' closed days from `daily` (src/rollup.js,
+   a few rows per page, referrer, view and event name), and today's hits once, counted here.
+   A closed day not summed yet (a night the cron missed, the first one after the deploy) is read
+   from `hits` with today, to the same counts (but for a link to a site added or removed since
+   its day was summed: src/rollup.js). The pageviews of yesterday and today (the hours, yesterday up to now)
+   stay three small reads through the (site, event, day) index. */
 export async function scene(db, { site, day, now = Date.now() }) {
   const secs = Math.floor(now / 1000), current = dayOf(secs), past = !!day && realDay(day) && day < current;   // a day that is no date is today
   const today = past ? day : current, from = addDays(today, -6), yesterday = addDays(today, -1);
-  const LOADS = await loadsSince(db, site);
+  const [LOADS, rolled] = await Promise.all([loadsSince(db, site), rolledUpTo(db)]);
+  /* the week's closed days the summary holds, [from, summed]; the rest of the week, [raw, today], from `hits` */
+  const summed = rolled && rolled < yesterday ? rolled : yesterday;
+  const raw = rolled && summed >= from ? addDays(summed, 1) : from;
   /* yesterday's last second, or this time of day yesterday on the wall clock (a day can be 23 or 25 hours long) */
   const until = past ? dayStart(today) - 1 : sameTimeYesterday(secs, today);
-  const week = 'site = ?1 AND day BETWEEN ?2 AND ?3 AND event IS NULL';
-  const VIEW = "event = 'screen' AND json_type(props, '$.view') = 'text'";  // a `view` that is not text is no view
-  /* A crossing: an event (no view) whose `to` is the id of another of the sites, whatever it is called. */
-  const TO = "json_type(props, '$.to') = 'text' AND json_extract(props, '$.to') IN (SELECT id FROM sites WHERE id <> ?1)";
-  const CROSS = `${USER} AND NOT COALESCE(${VIEW}, 0) AND ${TO}`;
-  const OTHER = `${USER} AND NOT COALESCE(${VIEW}, 0) AND NOT COALESCE(${TO}, 0)`;   // a `screen` with no props is an event, not a view
-  const m = sql => db.prepare(sql).bind(site, from, today);
-  const d = sql => db.prepare(sql).bind(site, today);
-  const rows = await db.batch([
-    m(`SELECT path AS value, COUNT(*) AS hits FROM hits WHERE ${week} GROUP BY path ORDER BY hits DESC LIMIT ${SCENE}`),
-    m(`SELECT ref AS value, COUNT(*) AS hits FROM hits WHERE ${week} AND ref IS NOT NULL GROUP BY ref ORDER BY hits DESC LIMIT ${SCENE}`),
-    d(`SELECT SUM(event IS NULL) AS hits, SUM(first) AS visitors, SUM(${USER}) AS events, SUM(${VIEW}) AS views, SUM(${LOADS}) AS loads, SUM(${ENGAGED}) AS engaged FROM hits
-       WHERE site = ?1 AND day = ?2`),
-    d(`SELECT path, SUM(event IS NULL) AS hits, SUM(${LOADS}) AS loads, SUM(${ENGAGED}) AS engaged, SUM(${USER}) AS events FROM hits
-       WHERE site = ?1 AND day = ?2 GROUP BY path HAVING hits > 0 OR events > 0 ORDER BY hits DESC LIMIT ${SCENE}`),
-    d(`SELECT ref, COUNT(*) AS hits FROM hits WHERE site = ?1 AND day = ?2 AND event IS NULL GROUP BY ref ORDER BY hits DESC LIMIT ${SCENE}`),
+  const statements = [
+    /* one row per hit of [raw, today], told apart here, counted below: what each list counts */
+    db.prepare(`SELECT day, path, ref, first, event IS NULL AS pv, ${USER} AS own, ${LOADS} AS load, ${ENGAGED} AS engaged,
+                CASE WHEN ${VIEW} THEN json_extract(props, '$.view') END AS view,
+                CASE WHEN ${CROSS} THEN json_extract(props, '$.to') END AS "to",
+                CASE WHEN ${OTHER} THEN event END AS other
+                FROM hits WHERE site = ?1 AND day BETWEEN ?2 AND ?3`).bind(site, raw, today),
     db.prepare(`SELECT SUM(first) AS visitors FROM hits WHERE site = ?1 AND day = ?2 AND ts <= ?3 AND event IS NULL`).bind(site, yesterday, until),
     db.prepare(`SELECT day, ${HOUR_SQL} AS hour, COUNT(*) AS hits FROM hits
                 WHERE site = ?1 AND day IN (?2, ?3) AND event IS NULL GROUP BY day, hour`).bind(site, today, yesterday),
-    m(`SELECT json_extract(props, '$.view') AS value, COUNT(*) AS hits FROM hits
-       WHERE site = ?1 AND day BETWEEN ?2 AND ?3 AND ${VIEW} GROUP BY value ORDER BY hits DESC, value LIMIT ${SCENE}`),
-    d(`SELECT json_extract(props, '$.view') AS view, COUNT(*) AS hits FROM hits
-       WHERE site = ?1 AND day = ?2 AND ${VIEW} GROUP BY view ORDER BY hits DESC, view LIMIT ${SCENE}`),
-    d(`SELECT path, json_extract(props, '$.view') AS view, COUNT(*) AS hits FROM hits
-       WHERE site = ?1 AND day = ?2 AND ${VIEW} GROUP BY path, view ORDER BY hits DESC, path, view LIMIT ${SCENE}`),
     db.prepare(`SELECT path, COUNT(*) AS hits FROM hits WHERE site = ?1 AND day = ?2 AND ts <= ?3 AND event IS NULL
                 GROUP BY path ORDER BY hits DESC, path LIMIT ${SCENE}`).bind(site, yesterday, until),
-    m(`SELECT SUM(event IS NULL) AS hits, SUM(${VIEW}) AS views FROM hits WHERE site = ?1 AND day BETWEEN ?2 AND ?3`),
-    m(`SELECT value, hits FROM (SELECT event AS value, COUNT(*) AS hits FROM hits WHERE site = ?1 AND day BETWEEN ?2 AND ?3 AND ${OTHER}
-       GROUP BY +event ORDER BY hits DESC, event LIMIT ${SCENE}) ORDER BY value`),   // the busiest 200, by name
-    d(`SELECT event, COUNT(*) AS hits FROM hits WHERE site = ?1 AND day = ?2 AND ${OTHER} GROUP BY +event ORDER BY hits DESC, event LIMIT ${SCENE}`),
-    d(`SELECT path, event, COUNT(*) AS hits FROM hits WHERE site = ?1 AND day = ?2 AND ${OTHER}
-       GROUP BY path, event ORDER BY hits DESC, path, event LIMIT ${SCENE}`),
-    d(`SELECT json_extract(props, '$.to') AS "to", COUNT(*) AS hits FROM hits WHERE site = ?1 AND day = ?2 AND ${CROSS}
-       GROUP BY "to" ORDER BY hits DESC, "to" LIMIT ${SCENE}`),
-  ]);
-  const res = rows.map(r => r.results || []);
-  const t = res[2][0] || {}, wk = res[11][0] || {};
+  ];
+  if (raw > from) statements.push(db.prepare(`SELECT kind, value, SUM(hits) AS hits FROM daily WHERE site = ?1 AND day BETWEEN ?2 AND ?3
+                GROUP BY kind, value`).bind(site, from, summed));
+  const res = (await db.batch(statements)).map(r => r.results || []);
+  const [hits, before, byHour, beforePages, summary = []] = res;
+
+  const week = { page: new Map(), ref: new Map(), view: new Map(), event: new Map() };
+  const t = { hits: 0, visitors: 0, events: 0, viewsTotal: 0, loads: 0, engaged: 0 };
+  const pages = new Map(), refs = new Map(), views = new Map(), viewPages = new Map(), byEvent = new Map(), eventPages = new Map(), crossings = new Map();
+  for (const s of summary) if (week[s.kind]) add(week[s.kind], s.value, s.hits);
+  for (const h of hits) {
+    if (h.pv) { add(week.page, h.path); if (h.ref != null) add(week.ref, h.ref); }
+    if (h.view != null) add(week.view, h.view);
+    if (h.other != null) add(week.event, h.other);
+    if (h.day !== today) continue;
+    t.hits += h.pv ? 1 : 0; t.visitors += h.first ? 1 : 0; t.events += h.own ? 1 : 0; t.viewsTotal += h.view != null ? 1 : 0;
+    t.loads += h.load ? 1 : 0; t.engaged += h.engaged ? 1 : 0;
+    const p = pages.get(h.path) || pages.set(h.path, { path: h.path, hits: 0, loads: 0, engaged: 0, events: 0 }).get(h.path);
+    p.hits += h.pv ? 1 : 0; p.loads += h.load ? 1 : 0; p.engaged += h.engaged ? 1 : 0; p.events += h.own ? 1 : 0;
+    if (h.pv) add(refs, h.ref);
+    if (h.view != null) { add(views, h.view); add(viewPages, JSON.stringify([h.path, h.view])); }
+    if (h.other != null) { add(byEvent, h.other); add(eventPages, JSON.stringify([h.path, h.other])); }
+    if (h.to != null) add(crossings, h.to);
+  }
+  const sum = m => { let n = 0; for (const v of m.values()) n += v; return n; };
   const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, today: 0, yesterday: 0 }));
-  for (const r of res[6]) if (r.hour >= 0 && r.hour < 24) hours[r.hour][r.day === today ? 'today' : 'yesterday'] = r.hits;
+  for (const r of byHour) if (r.hour >= 0 && r.hour < 24) hours[r.hour][r.day === today ? 'today' : 'yesterday'] = r.hits;
   return {
     site, day: today, now: secs, past,
-    pages: res[0], refs: res[1], views: res[7], events: res[12],
-    today: { hits: t.hits || 0, visitors: t.visitors || 0, events: t.events || 0, viewsTotal: t.views || 0, loads: t.loads || 0, engaged: t.engaged || 0, pages: res[3], refs: res[4], views: res[8], viewPages: res[9],
-      byEvent: res[13], eventPages: res[14], crossings: res[15] },
-    yesterday: { visitors: (res[5][0] && res[5][0].visitors) || 0, pages: res[10] },
+    pages: top(week.page, 'value'), refs: top(week.ref, 'value'), views: top(week.view, 'value'),
+    events: top(week.event, 'value').sort((a, b) => order(a.value, b.value)),   // the busiest 200, by name: a workshop never trades places with another
+    today: { ...t,
+      pages: [...pages.values()].filter(p => p.hits > 0 || p.events > 0).sort((a, b) => b.hits - a.hits || order(a.path, b.path)).slice(0, SCENE),
+      refs: top(refs, 'ref'), views: top(views, 'view'), viewPages: top(viewPages, ['path', 'view']),
+      byEvent: top(byEvent, 'event'), eventPages: top(eventPages, ['path', 'event']), crossings: top(crossings, 'to') },
+    yesterday: { visitors: (before[0] && before[0].visitors) || 0, pages: beforePages },
     hours,
-    week: { hits: wk.hits || 0, views: wk.views || 0 },
+    week: { hits: sum(week.page), views: sum(week.view) },
   };
+}
+
+/* The last day src/rollup.js has summed, or null. */
+async function rolledUpTo(db) {
+  const r = await db.prepare('SELECT value FROM meta WHERE key = ?1').bind(ROLLED).first();
+  return r && /^\d{4}-\d{2}-\d{2}$/.test(r.value) ? r.value : null;
+}
+
+/* Counting by key: a list of the counts, the busiest first, ties by the key (a missing one, the
+   direct referrer, first; then by UTF-16 unit, as SQLite's byte order but for characters past
+   U+FFFF against U+E000-U+FFFF), cut at 200. A key
+   of two parts (a page and a view) is kept as JSON, whatever either part holds. */
+function add(map, key, n = 1) { map.set(key, (map.get(key) || 0) + n); }
+const order = (a, b) => (a === b ? 0 : a == null ? -1 : b == null ? 1 : a < b ? -1 : 1);
+function top(map, names) {
+  const keys = typeof names === 'string' ? [names] : names;
+  const rows = [...map].map(([k, hits]) => {
+    const parts = keys.length > 1 ? JSON.parse(k) : [k], row = {};
+    keys.forEach((name, i) => { row[name] = parts[i]; });
+    row.hits = hits;
+    return row;
+  });
+  return rows.sort((a, b) => b.hits - a.hits || keys.reduce((c, k) => c || order(a[k], b[k]), 0)).slice(0, SCENE);
 }
 
 /* This time of day yesterday on the wall clock (a day can be 23 or 25 hours long), and never

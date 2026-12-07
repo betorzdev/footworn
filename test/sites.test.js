@@ -48,7 +48,7 @@ test('a site is checked before it is saved', () => {
   for (const [body, re] of bad) assert.match(validateSite(body).error, re, JSON.stringify(body));
 });
 
-test('saving writes every field but the icon; removing takes the hits and the hashes with the site', async () => {
+test('saving writes every field but the icon; removing takes the hits, their counts and the hashes with the site', async () => {
   const db = fakeDb();
   await saveSite(db, validateSite(good).site);
   assert.equal(db.seen.length, 1);
@@ -74,6 +74,7 @@ test('saving writes every field but the icon; removing takes the hits and the ha
     [round, ['sheos-forge']], [round, ['sheos-forge']], [round, ['sheos-forge']],
     ['DELETE FROM hits WHERE site = ?', ['sheos-forge']],
     ['DELETE FROM seen WHERE site = ?', ['sheos-forge']],
+    ['DELETE FROM daily WHERE site = ?', ['sheos-forge']],
     ['DELETE FROM sites WHERE id = ?', ['sheos-forge']],
   ]);
 });

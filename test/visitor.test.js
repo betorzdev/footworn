@@ -46,18 +46,24 @@ test('salt lives for a day and rotation forgets the hashes', async () => {
   assert.equal(await firstToday(db, { ...v, day: '2026-10-02' }), 1);
 });
 
-test("the nightly cron rotates the salt at Madrid's midnight only", async () => {
+test("the nightly cron rotates the salt at Madrid's midnight only, and sums the day that closed", async () => {
   const { nightly } = await import('../src/index.js');
-  const db = fakeDb(), base = db.prepare;
-  db.prepare = sql => (sql.startsWith('DELETE FROM hits') ? { bind: () => ({ run: async () => ({}) }) } : base(sql));
-  const env = { DB: db, RETENTION_MONTHS: '25' };
+  const { d1 } = await import('./d1.js');
+  const db = d1(), env = { DB: db, RETENTION_MONTHS: '25' };
+  const meta = key => (db.sqlite.prepare('SELECT value FROM meta WHERE key = ?').get(key) || {}).value;
+  const seen = () => db.sqlite.prepare('SELECT COUNT(*) AS n FROM seen').get().n;
+  db.sqlite.exec(`INSERT INTO sites (id, name, origins) VALUES ('x', 'X', 'https://x.example');
+                  INSERT INTO hits (site, ts, day, path) VALUES ('x', 1796126400, '2026-12-01', '/'), ('x', 1700000000, '2023-11-14', '/old/')`);
   const s1 = await saltFor(db, '2026-12-01');
   await firstToday(db, { day: '2026-12-01', site: 'x', ip: '1.2.3.4', ua: 'UA' });
   await nightly(env, new Date(Date.UTC(2026, 11, 1, 22)));   // 23:00 in Madrid, winter: still the day
-  assert.equal(db.meta.get('salt'), s1);
-  assert.equal(db.seen.size, 1);
+  assert.equal(meta('salt'), s1);
+  assert.equal(seen(), 1);
+  assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM hits WHERE day < '2024-11-01'").get().n, 0);   // past the 25 months
   await nightly(env, new Date(Date.UTC(2026, 11, 1, 23)));   // midnight in Madrid
-  assert.notEqual(db.meta.get('salt'), s1);
-  assert.equal(db.meta.get('salt_day'), '2026-12-02');
-  assert.equal(db.seen.size, 0);
+  assert.notEqual(meta('salt'), s1);
+  assert.equal(meta('salt_day'), '2026-12-02');
+  assert.equal(seen(), 0);
+  assert.equal(meta('rolled'), '2026-12-01');
+  assert.deepEqual({ ...db.sqlite.prepare("SELECT kind, value, hits FROM daily WHERE day = '2026-12-01'").get() }, { kind: 'page', value: '/', hits: 1 });
 });
