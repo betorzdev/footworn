@@ -16,7 +16,7 @@ test('today only, newest first, rounded: no width, no second, no id', async () =
   const out = await visits(db, { site: 'one', now: Date.UTC(2026, 9, 3, 12, 0, 30) });
   assert.deepEqual(db.seen.args, ['one', '2026-10-03']);
   assert.match(db.seen.sql, /\(ts \/ 60\) \* 60 AS minute/);
-  assert.match(db.seen.sql, /ORDER BY ts DESC/);
+  assert.match(db.seen.sql, /ORDER BY ts DESC, id DESC/);   // a page's view and the action on it, sent in the same second, keep their order
   const cols = db.seen.sql.slice(db.seen.sql.indexOf('SELECT') + 6, db.seen.sql.indexOf('FROM'));
   for (const bad of ['width', 'id', ' ts,', 'day']) assert.ok(!cols.includes(bad), bad);
   assert.equal(out.day, '2026-10-03');

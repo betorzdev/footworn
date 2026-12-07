@@ -307,7 +307,7 @@ export async function visits(db, { site, now = Date.now() }) {
   const today = dayOf(Math.floor(now / 1000));
   const r = await db.prepare(`SELECT (ts / 60) * 60 AS minute, path, ref, device, browser, os, lang, country, first, event, props
                               FROM hits WHERE site = ?1 AND day = ?2 AND (event IS NULL OR ${USER})
-                              ORDER BY ts DESC LIMIT 2000`).bind(site, today).all();
+                              ORDER BY ts DESC, id DESC LIMIT 2000`).bind(site, today).all();   // two hits of one second: the later written first
   return {
     site, day: today, now: Math.floor(now / 1000),
     visits: (r.results || []).map(v => {
