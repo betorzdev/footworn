@@ -28,7 +28,7 @@ function recorder() {
 const NOW = Date.UTC(2026, 9, 5, 12, 0, 30);
 const range = { site: 'one', from: '2026-09-06', to: '2026-10-05' };
 
-test('every read of hits and of the summary is held to its days by an index', async () => {
+test('every read of hits, of the summary and of the gaps is held to its days by an index', async () => {
   const db = recorder();
   await stats(db, range);
   await eventStats(db, { ...range, name: 'copy' });
@@ -45,19 +45,21 @@ test('every read of hits and of the summary is held to its days by an index', as
   await scene(real, { site: 'one', now: NOW });
   await nightly({ DB: real, RETENTION_MONTHS: '25' }, new Date(NOW));
   assert.ok(db.seen.some(st => /INSERT INTO daily/.test(st.sql)) && db.seen.some(st => /FROM daily/.test(st.sql)));
+  assert.equal(db.seen.filter(st => /^SELECT .* FROM gaps WHERE site/.test(st.sql)).length, 2);   // the ledger's days and the strip's
+  assert.ok(db.seen.some(st => /DELETE FROM gaps/.test(st.sql)));
   assert.ok(db.seen.length > 30);
   for (const { sql, args } of db.seen) {
-    if (!/\b(hits|daily)\b/.test(sql)) continue;   // `meta` and `sites`: a handful of rows
+    if (!/\b(hits|daily|gaps)\b/.test(sql)) continue;   // `meta` and `sites`: a handful of rows
     /* each site's first day, before the summary's first run: the first entry of (site, day), one row */
     if (/^SELECT MIN\(day\) AS day FROM hits WHERE site = \?1$/.test(sql)) {
       assert.deepEqual(sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args).map(r => r.detail), ['SEARCH hits USING COVERING INDEX hits_site_day (site=?)']);
       continue;
     }
     const plan = sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args).map(r => r.detail);
-    const reads = plan.filter(d => /^(SCAN|SEARCH) (hits|daily)\b/.test(d));
+    const reads = plan.filter(d => /^(SCAN|SEARCH) (hits|daily|gaps)\b/.test(d));
     assert.ok(reads.length, sql);
     /* the day `$engaged` started: the first entry of (site, event, day), one row */
     if (/MIN\(day\)/.test(sql)) { assert.deepEqual(reads, ['SEARCH hits USING COVERING INDEX hits_site_event (site=? AND event=?)']); continue; }
-    for (const d of reads) assert.match(d, /^SEARCH (hits|daily) USING .*\bday[=><]/, `${d}\n${sql}`);
+    for (const d of reads) assert.match(d, /^SEARCH (hits|daily|gaps) USING .*\bday[=><]/, `${d}\n${sql}`);
   }
 });

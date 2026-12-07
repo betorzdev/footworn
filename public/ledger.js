@@ -128,7 +128,7 @@
       tile('t-hits', st.totals.hits);
       tile('t-events', st.totals.events);
       rates(st);
-      $('chart').innerHTML = chartBlock('days', st.days, st.from, st.to, false, $('chart'));
+      $('chart').innerHTML = chartBlock('days', st.days, st.from, st.to, false, $('chart'), st.gaps);
       rhythm(st);
       $('tables').innerHTML = [
         table('Pages', st.path, 'hits', 'Pageviews'),
@@ -173,26 +173,37 @@
     }
 
     /* --- the charts --- */
-    /* Every day of the range, even the empty ones. */
-    function fillDays(days, from, to) {
+    /* Every day of the range, even the empty ones; a day the counter was down on carries its gap
+       (`gaps`, the API's: what it missed, estimated, and when). */
+    function fillDays(days, from, to, gaps) {
       var byDay = {}; days.forEach(function (d) { byDay[d.day] = d; });
       var list = [];
-      for (var d = from; d <= to; d = addDays(d, 1)) list.push(byDay[d] || { day: d, hits: 0, visitors: 0 });
+      for (var d = from; d <= to; d = addDays(d, 1)) {
+        var row = byDay[d] || { day: d, hits: 0, visitors: 0 }, g = window.FootwornClock.gap(gaps, d);
+        list.push(g ? { day: d, hits: row.hits, visitors: row.visitors, gap: g } : row);
+      }
       return list;
     }
 
     /* The charts on screen, by key, so a box that changes width gets its chart drawn again. */
     var charts = {};
 
-    /* Bars for pageviews, a line for visitors (events: bars only), plus the same numbers as a table. */
-    function chartBlock(key, days, from, to, bars, box) {
-      var list = fillDays(days, from, to);
+    /* Bars for pageviews, a line for visitors (events: bars only), plus the same numbers as a table.
+       A day the counter was down on: what it missed (estimated) hatched on top of its bar, and in
+       the table, never added into the counts. */
+    function chartBlock(key, days, from, to, bars, box, gaps) {
+      var list = fillDays(days, from, to, gaps), down = list.some(function (d) { return d.gap; });
       charts[key] = { box: box, draw: function () { return chart(list, bars, box); } };
       return chart(list, bars, box) +
-        (bars ? '' : '<div class="legend"><span class="bar"><i></i>Pageviews</span><span class="line"><i></i>Visitors</span></div>') +
-        dataTable(bars ? ['Day', 'Times'] : ['Day', 'Pageviews', 'Visitors'], list.map(function (d) {
-          return bars ? [d.day, fmt(d.hits)] : [d.day, fmt(d.hits), fmt(d.visitors)];
+        (bars ? '' : '<div class="legend"><span class="bar"><i></i>Pageviews</span><span class="line"><i></i>Visitors</span>' +
+          (down ? '<span class="miss"><i></i>Not counted (estimated)</span>' : '') + '</div>') +
+        dataTable(bars ? ['Day', 'Times'] : ['Day', 'Pageviews', 'Visitors'].concat(down ? ['Not counted (estimated)'] : []), list.map(function (d) {
+          return bars ? [d.day, fmt(d.hits)] : [d.day, fmt(d.hits), fmt(d.visitors)].concat(down ? [missed(d.gap)] : []);
         }));
+    }
+    /* "~25 pageviews, ~10 visitors, 22:24 to 24:00": a gap, said in full. */
+    function missed(g) {
+      return !g ? '' : (g.known ? '~' + fmt(g.hits) + ' pageviews, ~' + fmt(g.visitors) + ' visitors, ' : 'counter down ') + g.when;
     }
 
     /* A chart's numbers, folded under "Data": the same figures for a screen reader or a copy. */
@@ -217,7 +228,7 @@
     function frame(list, box, opts) {
       var W = width(box), H = opts.rules * rule(), L = opts.L, B = 28, T = 10, R = 8;
       var iw = W - L - R, ih = H - T - B;
-      var max = Math.max(1, Math.max.apply(null, list.map(function (d) { return d.hits; })));
+      var max = Math.max(1, Math.max.apply(null, list.map(function (d) { return d.hits + (d.miss || 0); })));
       var step = iw / list.length;
       var x = function (i) { return L + i * step + step / 2; };
       var y = function (v) { return T + ih - ih * v / max; };
@@ -228,10 +239,20 @@
         out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--border)" stroke-width="1"/>' +
                '<text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end" fill="var(--muted)">' + v + '</text>';
       });
+      /* `miss`: what a time the counter was down missed, estimated, hatched on top of the column
+         (two pixels at least, so a small one is still seen) */
+      if (list.some(function (d) { return d.miss != null; }))
+        out += '<defs><pattern id="miss-' + opts.cls + '" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)">' +
+               '<rect width="1.5" height="4" fill="var(--bar)"/></pattern></defs>';
       list.forEach(function (d, i) {
         var bw = Math.max(1, step * 0.6);
         out += '<rect x="' + (x(i) - bw / 2) + '" y="' + y(d.hits) + '" width="' + bw + '" height="' + (T + ih - y(d.hits)) + '" fill="var(--bar)">' +
                '<title>' + esc(d.title) + '</title></rect>';
+        if (d.miss != null) {
+          var top = Math.min(y(d.hits + d.miss), y(d.hits) - 2);
+          out += '<rect x="' + (x(i) - bw / 2 + 0.5) + '" y="' + top + '" width="' + (bw - 1) + '" height="' + (y(d.hits) - top) + '" fill="url(#miss-' + opts.cls + ')" stroke="var(--bar)" stroke-width="1">' +
+                 '<title>' + esc(d.title) + '</title></rect>';
+        }
       });
       list.forEach(function (d, i) {
         var l = opts.label(d, i, W);
@@ -247,7 +268,8 @@
     /* The day chart: eight rules, a date under every nth column, the visitors line over the bars. */
     function chart(list, bars, box) {
       var items = list.map(function (d) {
-        return { day: d.day, hits: d.hits, visitors: d.visitors, title: d.day + ': ' + d.hits + (bars ? ' times' : ' pageviews, ' + d.visitors + ' visitors') };
+        return { day: d.day, hits: d.hits, visitors: d.visitors, miss: d.gap ? d.gap.hits : null,
+          title: d.day + ': ' + d.hits + (bars ? ' times' : ' pageviews, ' + d.visitors + ' visitors') + (d.gap ? '; not counted: ' + missed(d.gap) : '') };
       });
       var f = frame(items, box, {
         rules: 8, L: 44, cls: 'days', aria: bars ? 'Times by day' : 'Pageviews and visitors by day',

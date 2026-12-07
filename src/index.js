@@ -198,6 +198,7 @@ export async function nightly(env, now = new Date()) {
   if (ids.length) await env.DB.batch(ids.flatMap(id => [
     env.DB.prepare('DELETE FROM hits WHERE site = ?1 AND day < ?2').bind(id, cutoff),
     env.DB.prepare('DELETE FROM daily WHERE site = ?1 AND day < ?2').bind(id, cutoff),   // the counts go with the hits they came from
+    env.DB.prepare('DELETE FROM gaps WHERE site = ?1 AND day < ?2').bind(id, cutoff),    // and the notes of what they missed
   ]));
   /* the day that just closed, counted once (src/rollup.js); a failure only leaves `scene` reading it from `hits` */
   await rollUp(env.DB, now.getTime()).catch(e => logError('nightly', e));

@@ -4,6 +4,7 @@
 
 import { hostsOf } from './collect.js';
 import { offsetAt, dayOf, dayStart, fromWall, HOUR_SQL } from './clock.js';
+import { gapsIn } from './gaps.js';
 
 const TOP = 30;
 const SCENE = 200;   // the village draws every page, referrer, view and event, of the week and of today: each list is cut here for safety
@@ -78,7 +79,7 @@ const addDays = (iso, n) => new Date(Date.parse(iso) + n * DAY_MS).toISOString()
 const realDay = iso => { const t = Date.parse(iso); return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === iso; };   // no 31st of February
 
 /* Totals, by day, each dimension's top values (pages with how many of their loads were used),
-   the events, and three profiles the dashboard
+   the events, the gaps (the times the counter was down, src/gaps.js), and three profiles the dashboard
    draws as columns: hour of the day (Madrid's, as the days), weekday (SQLite's %w, 0 is
    Sunday) and screen width in 100 px buckets. `previous` is the same totals for the period of
    the same length just before, for the change under each total. */
@@ -114,6 +115,7 @@ export async function stats(db, { site, from, to }) {
        WHERE ${where} AND event IS NULL AND width IS NOT NULL GROUP BY bucket ORDER BY bucket`),
     pq(pages),
     pq(events),
+    gapsIn(db, { site, from, to }),
   ]);
   const res = rows.map(r => r.results || []);
   const totals = (p, e) => ({ hits: p[0].hits || 0, visitors: p[0].visitors || 0, events: e[0].events || 0, loads: p[0].loads || 0, engaged: e[0].engaged || 0 });
@@ -125,6 +127,7 @@ export async function stats(db, { site, from, to }) {
   out.weekdays = res[i++];
   out.widths = res[i++];
   out.previous = { ...previous, ...totals(res[i], res[i + 1]) };
+  out.gaps = res[i + 2];   // the times the counter was down in the range (src/gaps.js): beside the days, never in them
   return out;
 }
 
@@ -284,11 +287,15 @@ export async function used(db, { site, now = Date.now() }) {
 }
 
 /* Visitors and pageviews day by day: the bars of the dashboard's history strip. A day with no
-   pageview has no row. */
+   pageview has no row. With them, the times the counter was down in those days (`gaps`,
+   src/gaps.js): what they missed, estimated, to show beside the day's counts, never in them. */
 export async function days(db, { site, from, to }) {
-  const r = await db.prepare(`SELECT day, SUM(first) AS visitors, COUNT(*) AS hits FROM hits
-                              WHERE site = ?1 AND day BETWEEN ?2 AND ?3 AND event IS NULL GROUP BY day ORDER BY day`).bind(site, from, to).all();
-  return { site, from, to, days: r.results || [] };
+  const [r, g] = await db.batch([
+    db.prepare(`SELECT day, SUM(first) AS visitors, COUNT(*) AS hits FROM hits
+                WHERE site = ?1 AND day BETWEEN ?2 AND ?3 AND event IS NULL GROUP BY day ORDER BY day`).bind(site, from, to),
+    gapsIn(db, { site, from, to }),
+  ]);
+  return { site, from, to, days: r.results || [], gaps: g.results || [] };
 }
 
 /* Today's visits, newest first: the one list the API gives. Rounded on the way out, so a row does

@@ -46,6 +46,24 @@ test('the dashboard keeps the same clock', () => {
   }
 });
 
+test("the dashboard tells a day's gaps on Madrid's clock, added up across sites", () => {
+  const window = {};
+  vm.runInNewContext(readFileSync(new URL('../public/clock.js', import.meta.url), 'utf8'), { window });
+  const { hm, gap } = window.FootwornClock;
+  const at = (day, h, m = 0) => dayStart(day) + h * 3600 + m * 60;
+  assert.equal(hm(at('2026-12-05', 22, 24), '2026-12-05'), '22:24');
+  assert.equal(hm(at('2026-12-06', 0), '2026-12-05'), '24:00');   // up to midnight: the end of the day
+  assert.equal(hm(at('2026-07-01', 0, 50), '2026-07-01'), '00:50');   // summer time
+  const late = { day: '2026-12-05', since: at('2026-12-05', 22, 24), until: at('2026-12-06', 0) };
+  const list = [{ ...late, hits: 25, visitors: 10 }, { ...late, hits: 8, visitors: 6 },
+    { day: '2026-12-05', since: at('2026-12-05', 9), until: at('2026-12-05', 9, 30), hits: null, visitors: null },
+    { day: '2026-12-06', since: at('2026-12-06', 0), until: at('2026-12-06', 1), hits: 16, visitors: 10 }];
+  assert.deepEqual({ ...gap(list, '2026-12-05') }, { visitors: 16, hits: 33, known: true, when: '09:00 to 09:30, 22:24 to 24:00' });
+  assert.deepEqual({ ...gap([list[2]], '2026-12-05') }, { visitors: 0, hits: 0, known: false, when: '09:00 to 09:30' });
+  assert.equal(gap(list, '2026-12-04'), null);
+  assert.equal(gap(undefined, '2026-12-04'), null);
+});
+
 /* The SQL, run on SQLite itself: D1 is SQLite. */
 function hitsDb() {
   const db = new DatabaseSync(':memory:');

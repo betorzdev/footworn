@@ -149,6 +149,10 @@ windows, lanterns and totals that day's, every lamp lit with the day before as t
 and nobody walks in. Over the valley the bars add every site up. A past day is counts only: the
 panel of visits says so and opens that day in the ledger. `Today` (or putting the strip away)
 comes back to the live village; `&day=2026-09-24` in the URL is a link to a day.
+A day the counter was down on for a while (noted with `gap:add`, below) wears a hatched top on
+its bar, as tall as the visitors it missed by estimate, and its readout, the title panel and the
+totals say "+~N" and when; the ledger's day chart hatches the pageviews the same way. The
+estimate is never added into the counts.
 
 **The ledger.** A drawer with the numbers behind the scene, for any range: totals with their
 change, pageviews and visitors by day, by hour or weekday, screen widths, the top 30 of each
@@ -236,6 +240,17 @@ From a shell, the same without the look's colour and turn (`npm run dev` and the
 ```sh
 npm run site:add -- your-site "Your Site" https://your-site.example --style stone --remote
 npm run site:icon -- your-site --remote            # or: … your-site https://your-site.example/page/ --remote
+```
+
+When the counter was down for a while (D1 over its daily cap: the collector still answers `204`
+and writes nothing), note it so the day's counts are read for what they are: the stretch in
+Madrid time, one day per row (split one that crosses midnight), and the pageviews and visitors it
+missed as estimated from Cloudflare's own request counts. The history strip shows it beside the
+day; nothing is added into the counts.
+
+```sh
+npm run gap:add -- your-site "2026-12-05 22:25" "2026-12-06 00:00" --pageviews 27 --visitors 13 --note "D1 daily read cap" --remote
+npm run gap:add -- your-site "2026-12-05 22:25" --remove --remote
 ```
 
 ## How a visit flows
@@ -348,7 +363,7 @@ the width, no id), live and as the day's history; earlier days are only counts. 
 | `POST /api/look` | `{ page, palette? }` (JSON): the site's page read for a look, stored nowhere: `{ hints: { title, description, lang, themeColor, scheme, ogImage }, icon: { type, data (base64), url } \| null, ai: { look: { style, hue, shade, tint, pieces }, why } \| null, aiError? }`; `ai` only with an `ANTHROPIC_API_KEY` and the dashboard's `palette` (`{ tints: [8 × #rrggbb], roofs: { kit: #rrggbb } }`) |
 | `GET /api/scene?site=` | what the village draws, all counts: `pages`, `refs` and `views` (every one of the last 7 days, busiest first, each list cut at 200, `[{ value, hits }]`), `events` (every other event of the 7 days, by name, `[{ value, hits }]`), `week: { hits, views }` (the 7 days' pageviews and views opened: the village's size), `today: { hits, visitors, events, viewsTotal, loads, engaged, pages: [{ path, hits, loads, engaged, events }], refs: [{ ref, hits }], views: [{ view, hits }], viewPages: [{ path, view, hits }], byEvent: [{ event, hits }], eventPages: [{ path, event, hits }] }` (the used rate is `engaged / loads`, as in `/api/stats`; a view is a `screen` event with a `view`, so `viewsTotal` is inside `events`), `yesterday: { visitors, pages: [{ path, hits }] }` up to this time of day, and `hours: [{ hour, today, yesterday }]`, pageviews by Madrid hour. With `&day=` before today (`past: true` in the answer) it is the village as that day ended: `today` is that day, the 7 days end on it, `yesterday` is the whole day before |
 | `GET /api/used?site=` | `{ day, loads, engaged, pages: [{ path, loads, engaged }], yesterday: { visitors, pages: [{ path, hits }] } }`: what the live socket never brings, today's loads and used loads (in all and per page) and yesterday up to this time of day; the open dashboard asks for it every five minutes instead of the whole scene |
-| `GET /api/days?site=&from=&to=` | `{ days: [{ day, visitors, hits }] }`, visitors and pageviews per day (a day with none has no row): the bars of the history strip |
+| `GET /api/days?site=&from=&to=` | `{ days: [{ day, visitors, hits }], gaps: [{ day, since, until, hits, visitors, note }] }`, visitors and pageviews per day (a day with none has no row): the bars of the history strip; with them the times the counter was down in those days (unix seconds; `hits` and `visitors` the estimate of what it missed, `null` when not known), noted with `gap:add` and never added into `days` |
 | `GET /api/visits?site=` | today's visits (Madrid's day), newest first, at most 2000, rounded: `{ day, now, visits: [{ minute, path, ref, device, browser, os, lang, country, first, event, props }] }`. Never the width, the second or an id |
 | `GET /api/live-ticket` | `{ ticket }`, good for 60 s, to open the live socket |
 | `GET /live?ticket=` | WebSocket: one JSON message per counted hit, `{ site, t, path, ref, device, browser, os, lang, first, country, event, props }`; send `ping`, get `pong` |
@@ -365,6 +380,7 @@ src/ua.js         User-Agent → browser/OS families; the bot filter
 src/visitor.js    the daily salt and the "first today" flag
 src/stats.js      the API's queries
 src/rollup.js     the closed days' counts (`daily`), summed by the nightly cron, read by the village
+src/gaps.js       the times the counter was down (`gaps`): a note checked, kept, read with the days
 src/live.js       the live view: what a live message carries, and the Live Durable Object that relays it
 src/ticket.js     the live socket's 60-second ticket
 src/auth.js       the bearer check
@@ -376,6 +392,6 @@ public/           footworn.js, the dashboard (index.html, app.js, gl.js, village
                   fonts/TwemojiCountryFlags.woff2 (country flags where the system has none, Windows; Twemoji graphics © Twitter, CC-BY 4.0)
 migrations/       the D1 schema
 test/             node --test
-tools/            dev.js, site-add.js, site-icon.js, smoke.js
+tools/            dev.js, site-add.js, site-icon.js, gap-add.js, smoke.js
 docs/             privacy.md (the record of what is stored), backlog.md, screenshots/
 ```

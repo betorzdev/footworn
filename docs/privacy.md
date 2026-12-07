@@ -26,6 +26,14 @@ many pageviews, views or events it had. They are the counts the API already answ
 y agregadas diariamente" as the guide puts it; there is nothing in them about a visitor, and
 they are deleted with the hits they came from (retention below, and when a site is removed).
 
+`gaps` keeps the times the counter was down (D1 over its daily cap, say), written by the owner
+by hand (`npm run gap:add`), never by a visit: per site and Madrid day, when hits stopped being
+written and when they were again, how many pageviews and visitors that stretch missed, as the
+owner estimated them from outside (Cloudflare's own count of requests against the hits written),
+and a short note of why. They are counts like the ones above, about no one; the dashboard shows
+them beside the day's counts, never added into them, and they go with the hits of their days
+(retention below, and when a site is removed).
+
 `sites` keeps each site's own configuration, set by its owner from the
 dashboard's Sites panel (or `npm run site:add`, `site:icon`): its name, the Origins allowed to
 count, the look of its village (`style`, the kit; `tint`, its colour; `hue` and `shade`, how the
@@ -128,7 +136,7 @@ event and for a view opened inside a page, per page and per property value as we
    `/privacy` (served from `public/privacy.html`).
 2. **No long-lived identifiers**: Footworn sets nothing in the browser at all.
 3. **Retention ≤ 25 months**: `RETENTION_MONTHS` in `wrangler.toml` (25), applied nightly to
-   the hits and to their days' counts in `daily`.
+   the hits, to their days' counts in `daily` and to the notes of their gaps in `gaps`.
 4. **Review it periodically**: this file and the schema are the record of what is kept.
 
 Cloudflare acts as a processor (its DPA covers GDPR art. 28; the D1 database is created with
