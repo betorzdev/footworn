@@ -43,10 +43,11 @@
      the gate, across the square, home, leaving steps in the snow that fade in a minute; one from
      another of the sites comes in on skis from the border, under the arch, in that site's colour;
      a crossing to another site is one in this site's colour who skis from the page's door along
-     the avenue to the border, about three seconds, about as long as the other site takes to
-     count the arrival. Each quarter draws only its own site's hits; an arrival from a site that
-     has a crossing to this one still on its way waits at the border until it gets there, so one
-     picks up where the other left and the same trip never shows twice;
+     the avenue to the border, three times as fast as on foot (about 6.5 s), longer than the
+     other site takes to count the arrival. Each quarter draws only its own site's hits; an
+     arrival from a site that has a crossing to this one still on its way waits at the border
+     until it gets there, so one picks up where the other left and the same trip never shows
+     twice;
      every view opened live one who leaves that page's house for the stall, in a scarf of the
      lanterns' colour; every other event one who leaves that page's house for its workshop,
      works there a moment and leaves a crate. Each of those moments is also
@@ -561,7 +562,7 @@
     path.push([g.pos[0] + tan[0], 0, g.pos[2] + tan[2]]);
     walkRound(path, s, g.a, h.a, h.ring.street);
     path.push(h.door);
-    if (g.from) s.walkers.push({ path: path, d: 0, speed: skiSpeed(path), ski: true, col: g.from.tint, h: h, seed: Math.random(), cue: c, lead: leadOf(g.from, s) });   // the other site's half of a crossing
+    if (g.from) s.walkers.push({ path: path, d: 0, speed: SKI_V, ski: true, col: g.from.tint, h: h, seed: Math.random(), cue: c, lead: leadOf(g.from, s) });   // the other site's half of a crossing
     else s.walkers.push({ path: path, d: 0, speed: 2.3 + Math.random() * .7, col: g.col, h: h, seed: Math.random(), cue: c });
   }
   /* What just happened, for the ear: the quarter's place in the city, from the left, goes with it. */
@@ -574,11 +575,11 @@
   /* A crossing to another site: out of the page's door, round its street to the avenue that
      leads there and along it, on skis, to the border, where the other site's half (its arrival,
      if it counts one) starts. In this site's colour; the lanterns of the arch light as it gets
-     there. Half of a crossing takes about `SKI_S`: about as long as the other site takes to count
-     the arrival, so the other half usually starts as this one ends. Nothing ties them. */
-  var SKI_S = 3;
-  function pathLen(path) { var L = 0; for (var i = 1; i < path.length; i++) L += Math.hypot(path[i][0] - path[i - 1][0], path[i][2] - path[i - 1][2]); return L; }
-  function skiSpeed(path) { return clamp(pathLen(path) / SKI_S, 4, 18); }
+     there. Both halves ski at `SKI_V`, three times a villager on foot (`WALK_V`, the middle of the
+     2.3 to 3 units a second they walk): fast enough to read as skis, slow enough to follow. A
+     half of about 50 units takes about 6.5 s, longer than the other site takes to count the
+     arrival, which waits at the border for it (`leadOf`). Nothing ties them. */
+  var WALK_V = 2.65, SKI_V = 3 * WALK_V;
   function toSister(s, h, u) {
     s.crossOut[u.id] = (s.crossOut[u.id] || 0) + 1;
     var r = route(s, u), own = r && r.length > 1 ? archOwner(s, r[1]) : s;
@@ -587,7 +588,7 @@
     var a = angTo(s, r[1]), side = (Math.random() - .5) * 1.2, b = at(s.o, a, s.R.wall + .4), path = [h.door.slice()];
     walkRound(path, s, h.a, a, h.ring.street);
     path.push([b[0] - Math.sin(a) * side, 0, b[2] + Math.cos(a) * side]);
-    s.walkers.push({ path: path, d: 0, speed: skiSpeed(path), ski: true, col: s.tint, cross: u, seed: Math.random() });
+    s.walkers.push({ path: path, d: 0, speed: SKI_V, ski: true, col: s.tint, cross: u, seed: Math.random() });
   }
   /* An arrival in `s` from `u` while one of u's crossings to `s` is still on its way to the
      border (the new tab is often counted before the skier gets there): it waits at the border
