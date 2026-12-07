@@ -1,15 +1,14 @@
 /* The village's sound, off until the Sound button asks for it: what the scene shows, said again
    for the ear. village.js gives a cue where each thing happens, and every cue is synthesised here
    with the Web Audio API (no samples, no libraries, nothing the CSP has to allow):
-   - `gate`, a pageview just arrived and its villager comes in: two steps in the snow, darker or
-     brighter by the gate (the referrer);
-   - `door`, the villager reaches the house: a hand bell whose pitch is the page (a pentatonic
+   - `door`, a pageview's villager reaches the house: a hand bell whose pitch is the page (a pentatonic
      scale, so a busy minute never clashes; the top page is the lowest), answered an octave up
      when that visit was a new visitor's;
    - `stall`, a view opened reaches its stall: a wind chime, its pitch the view;
    - `work`, any other event: its villager at the workshop, three knocks of the work;
    - `midnight`, the day's cut: the tower strikes once.
-   Each quarter sounds from its side of the city. A cue is { site, of, lane, house, view,
+   One sound for each thing, where it ends: a visit is not heard at the gate too.
+   Each quarter sounds from its side of the city. A cue is { site, of, house, view,
    first, delay }: quarter `site` of `of`, left to right; `delay` in seconds.
    The dashboard lives on a second screen, so the sound costs nothing at rest either: there is no
    bed under the cues, the context is made only once sound is on, and it is put to sleep a few
@@ -82,34 +81,18 @@
     function struck(dest, t, f, partials, peak, decay) {
       partials.forEach(function (p) { tone(dest, t, f * p[0], peak * p[1], decay * p[2]); });
     }
-    /* Filtered noise under an envelope: a plain hit, or a jagged `curve` for something granular. */
+    /* Filtered noise under an envelope: a plain hit. */
     function burst(dest, t, dur, o) {
       var src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
       src.buffer = noise; src.loop = true;
       f.type = o.type || 'bandpass'; f.frequency.setValueAtTime(o.f, t); f.Q.value = o.q || 1;
       if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + dur);
       g.gain.value = 0;
-      if (o.curve) g.gain.setValueCurveAtTime(o.curve, t, dur);
-      else { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(o.peak, t + .003); g.gain.exponentialRampToValueAtTime(.0001, t + dur); }
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(o.peak, t + .003); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
       src.connect(f); f.connect(g); g.connect(dest); src.start(t, Math.random() * .5); src.stop(t + dur + .05);
-    }
-    /* Snow giving way under a boot: a fast rise, a slow fall, and grains all along it. */
-    function crunch(peak) {
-      var n = 36, c = new Float32Array(n);
-      for (var i = 1; i < n - 1; i++) { var x = i / n, hull = Math.min(1, x * 10) * Math.pow(1 - x, 1.6); c[i] = peak * hull * (Math.random() < .22 ? .12 : .4 + .6 * Math.random()); }
-      return c;
-    }
-    function step(dest, t, colour, level) {
-      burst(dest, t, .17, { f: colour, q: .8, curve: crunch(level) });
-      burst(dest, t, .13, { f: colour * 2.6, q: 1.3, curve: crunch(level * .45) });
-      tone(dest, t, 88, level * .35, .09, { to: 50 });
     }
 
     return { level: function (v) { main.gain.setTargetAtTime(gain(v), ctx.currentTime, .02); }, cues: {
-      gate: function (c) {
-        var d = at(c), t = when(c), colour = 950 + ((c.lane || 0) % 7) * 170;   // a gate's own snow
-        step(d, t, colour, .55); step(d, t + .4, colour * 1.08, .38);
-      },
       door: function (c) {
         var d = at(c), t = when(c), f = note(c.house || 0);
         struck(d, t, f, HAND, .22, 2.2);

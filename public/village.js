@@ -553,10 +553,9 @@
     rebuild(s);
     var g = gateOf(s, l);
     if (!h || !g || !W) return;
-    var c = { lane: s.lanes.indexOf(l), house: s.houses.indexOf(h), first: !!msg.first };
-    cue('gate', s, c);
+    var c = { house: s.houses.indexOf(h), first: !!msg.first };   // a visit sounds once, at its door: the bell
     pop(g.label);
-    if (reduced) { reached(h); cue('door', s, { house: c.house, first: c.first, delay: .8 }); return; }   // nobody walks: the bell follows the steps
+    if (reduced) { reached(h); cue('door', s, c); return; }   // nobody walks: the bell at once
     var side = (Math.random() - .5) * g.w * .5, tan = [-Math.sin(g.a) * side, 0, Math.cos(g.a) * side];
     var path = [[g.end[0] + tan[0], 0, g.end[2] + tan[2]]];   // from the valley, or from the border under the arch
     path.push([g.pos[0] + tan[0], 0, g.pos[2] + tan[2]]);
