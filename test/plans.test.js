@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { stats, eventStats, scene, used, days, visits } from '../src/stats.js';
+import { stats, eventStats, scene, days, visits } from '../src/stats.js';
 import { rollUp } from '../src/rollup.js';
 import { nightly } from '../src/index.js';
 import { d1 } from './d1.js';
@@ -14,14 +14,14 @@ import { d1 } from './d1.js';
 const sqlite = new DatabaseSync(':memory:');
 for (const f of readdirSync(new URL('../migrations/', import.meta.url)).sort()) sqlite.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
 
-/* A D1 stand-in that keeps every statement and answers one empty row. */
+/* A D1 stand-in that keeps every statement and answers no row. */
 function recorder() {
   const seen = [];
   const st = (sql, args) => ({ sql, args, first: async () => null, all: async () => ({ results: [] }) });
   return {
     seen,
     prepare(sql) { return { bind(...args) { const s = st(sql, args); seen.push(s); return s; } }; },
-    batch: async list => list.map(() => ({ results: [{}] })),
+    batch: async list => list.map(() => ({ results: [] })),
   };
 }
 
@@ -30,12 +30,13 @@ const range = { site: 'one', from: '2026-09-06', to: '2026-10-05' };
 
 test('every read of hits, of the summary and of the gaps is held to its days by an index', async () => {
   const db = recorder();
-  await stats(db, range);
+  await stats(db, { ...range, now: NOW });
   await eventStats(db, { ...range, name: 'copy' });
   await scene(db, { site: 'one', now: NOW });
-  await used(db, { site: 'one', now: NOW });
-  await days(db, range);
+  await scene(db, { site: 'one', since: 7, before: true, now: NOW });
+  await days(db, { ...range, now: NOW });
   await visits(db, { site: 'one', now: NOW });
+  await visits(db, { site: 'one', since: 7, now: NOW });
   /* the summary and the nightly cron, on a real database so that they have a site to go through */
   const real = d1(), prepare = real.prepare;
   real.sqlite.exec(`INSERT INTO sites (id, name, origins) VALUES ('one', 'One', 'https://one.example');
@@ -43,23 +44,28 @@ test('every read of hits, of the summary and of the gaps is held to its days by 
   real.prepare = sql => { const st = prepare(sql); return { ...st, bind: (...a) => { const b = st.bind(...a); db.seen.push(b); return b; } }; };
   await rollUp(real, NOW);
   await scene(real, { site: 'one', now: NOW });
+  await stats(real, { ...range, now: NOW });
+  await days(real, { ...range, now: NOW });
   await nightly({ DB: real, RETENTION_MONTHS: '25' }, new Date(NOW));
-  assert.ok(db.seen.some(st => /INSERT INTO daily/.test(st.sql)) && db.seen.some(st => /FROM daily/.test(st.sql)));
-  assert.equal(db.seen.filter(st => /^SELECT .* FROM gaps WHERE site/.test(st.sql)).length, 2);   // the ledger's days and the strip's
+  assert.ok(db.seen.some(st => /INSERT INTO day_counts/.test(st.sql)) && db.seen.some(st => /FROM day_counts/.test(st.sql)));
+  assert.equal(db.seen.filter(st => /^SELECT .* FROM gaps WHERE site/.test(st.sql)).length, 4);   // the ledger's days and the strip's, with no day summed and with them
   assert.ok(db.seen.some(st => /DELETE FROM gaps/.test(st.sql)));
   assert.ok(db.seen.length > 30);
   for (const { sql, args } of db.seen) {
-    if (!/\b(hits|daily|gaps)\b/.test(sql)) continue;   // `meta` and `sites`: a handful of rows
+    if (!/\b(hits|day_counts|gaps)\b/.test(sql)) continue;   // `meta` and `sites`: a handful of rows
     /* each site's first day, before the summary's first run: the first entry of (site, day), one row */
     if (/^SELECT MIN\(day\) AS day FROM hits WHERE site = \?1$/.test(sql)) {
       assert.deepEqual(sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args).map(r => r.detail), ['SEARCH hits USING COVERING INDEX hits_site_day (site=?)']);
       continue;
     }
     const plan = sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args).map(r => r.detail);
-    const reads = plan.filter(d => /^(SCAN|SEARCH) (hits|daily|gaps)\b/.test(d));
+    const reads = plan.filter(d => /^(SCAN|SEARCH) (hits|day_counts|gaps)\b/.test(d));
     assert.ok(reads.length, sql);
     /* the day `$engaged` started: the first entry of (site, event, day), one row */
     if (/MIN\(day\)/.test(sql)) { assert.deepEqual(reads, ['SEARCH hits USING COVERING INDEX hits_site_event (site=? AND event=?)']); continue; }
-    for (const d of reads) assert.match(d, /^SEARCH (hits|daily|gaps) USING .*\bday[=><]/, `${d}\n${sql}`);
+    for (const d of reads) assert.match(d, /^SEARCH (hits|day_counts|gaps) USING .*\bday[=><]/, `${d}\n${sql}`);
+    /* D1 bills again every row sorted or grouped on the side: what the open dashboard asks for
+       does neither (but the summary's own nightly counting, and the ledger's lists from the few rows of it) */
+    if (/^SELECT/.test(sql) && !/FROM day_counts[\s\S]*GROUP BY kind, value/.test(sql) && !/event = \?2/.test(sql)) assert.ok(!plan.some(d => /TEMP B-TREE/.test(d)), `${plan.join('; ')}\n${sql}`);
   }
 });

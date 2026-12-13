@@ -448,7 +448,7 @@
     s.visitors = data.today.visitors; s.pageviews = data.today.hits; s.viewsToday = data.today.viewsTotal || 0; s.events = data.today.events; s.loads = data.today.loads || 0; s.engaged = data.today.engaged || 0;
     s.yesterday = data.yesterday.visitors;
     s.crossOut = {}; (data.today.crossings || []).forEach(function (c) { s.crossOut[c.to] = c.hits; });
-    s.hours = data.hours || [];
+    s.hours = (data.hours || []).map(function (h) { return { hour: h.hour, today: h.today, yesterday: h.yesterday }; });   // its own: a live hit adds to them, and app.js keeps the answer
     s.week = data.week ? (data.week.hits || 0) + (data.week.views || 0) : 0;
     s.walkers.forEach(function (w) { if (w.shop) cue('work', s, { shop: w.shop.k }); else if (w.cross) crossed(s, w.cross); else cue(w.stall ? 'stall' : 'door', s, w.cue); });   // whoever was on the way is not drawn again: their bell rings now (a crate is in the counts just loaded)
     s.walkers = []; s.steps = [];
@@ -1997,7 +1997,7 @@
       refresh(true); share(); resized(); frameView(true);
     },
     load: function (id, data) { var s = byId[id]; if (s) load(s, data); },
-    /* What never comes live, again (app.js, from /api/used): today's used share, the village's
+    /* What never comes live, again (app.js, every five minutes): today's used share, the village's
        and each house's, and yesterday up to this time of day, its visitors and each brass band. */
     used: function (id, data) {
       var s = byId[id]; if (!s || !s.loaded || s.draft || state.past) return;

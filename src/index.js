@@ -7,8 +7,8 @@ import { makeHit, originAllowed, ENGAGED } from './collect.js';
 import { firstToday, saltFor } from './visitor.js';
 import { dayOf } from './clock.js';
 import { authorized } from './auth.js';
-import { sites, stats, eventStats, scene, used, days, visits, icon } from './stats.js';
-import { rollUp, behind } from './rollup.js';
+import { sites, stats, eventStats, scene, days, visits, icon } from './stats.js';
+import { rollUp, behind, dropBefore } from './rollup.js';
 import { publish } from './live.js';
 import { makeTicket, checkTicket } from './ticket.js';
 import { readCapped } from './body.js';
@@ -85,6 +85,9 @@ function range(url) {
   return { from, to };
 }
 
+/* `since=`, the `last` of an answer before: only what came after it. None, or no number: everything. */
+function since(url) { const v = url.searchParams.get('since'); return /^\d{1,15}$/.test(v || '') ? Number(v) : undefined; }
+
 /* The Sites panel's writes, behind the same token. No cross-site request can make one: each
    needs the Authorization header and a JSON or image body, which a browser preflights, and
    /api/* answers no CORS headers, so the preflight fails anywhere but the dashboard's own origin. */
@@ -159,12 +162,11 @@ async function api(request, env, url, ctx) {
   if (url.pathname === '/api/stats') return json(await stats(env.DB, { site, ...range(url) }));
   if (url.pathname === '/api/scene') {
     const day = url.searchParams.get('day');   // a day before today: the village as it was; anything else is today
-    const out = await scene(env.DB, { site, day: DAY.test(day || '') ? day : undefined });
+    const out = await scene(env.DB, { site, day: DAY.test(day || '') ? day : undefined, since: since(url), before: url.searchParams.get('before') === '1' });
     /* the closed days not summed yet (src/rollup.js): summed after answering, so the next load reads them cheaply */
     if (ctx) ctx.waitUntil(behind(env.DB).then(late => late && rollUp(env.DB)).catch(e => logError('rollup', e)));
     return json(out);
   }
-  if (url.pathname === '/api/used') return json(await used(env.DB, { site }));
   if (url.pathname === '/api/icon') {
     const ic = await icon(env.DB, site);
     if (!ic) return json({ error: 'not found' }, 404);
@@ -172,7 +174,7 @@ async function api(request, env, url, ctx) {
     return new Response(ic.bytes, { headers: { 'Content-Type': ic.type, 'Cache-Control': 'private, no-cache', 'Content-Security-Policy': "default-src 'none'", 'X-Content-Type-Options': 'nosniff' } });
   }
   if (url.pathname === '/api/days') return json(await days(env.DB, { site, ...range(url) }));
-  if (url.pathname === '/api/visits') return json(await visits(env.DB, { site }));
+  if (url.pathname === '/api/visits') return json(await visits(env.DB, { site, since: since(url) }));
   if (url.pathname === '/api/event') {
     const name = url.searchParams.get('name');
     if (!name) return json({ error: 'name' }, 400);
@@ -197,7 +199,7 @@ export async function nightly(env, now = new Date()) {
   const ids = ((await env.DB.prepare('SELECT id FROM sites').all()).results || []).map(s => s.id);
   if (ids.length) await env.DB.batch(ids.flatMap(id => [
     env.DB.prepare('DELETE FROM hits WHERE site = ?1 AND day < ?2').bind(id, cutoff),
-    env.DB.prepare('DELETE FROM daily WHERE site = ?1 AND day < ?2').bind(id, cutoff),   // the counts go with the hits they came from
+    dropBefore(env.DB, id, cutoff),   // the counts go with the hits they came from
     env.DB.prepare('DELETE FROM gaps WHERE site = ?1 AND day < ?2').bind(id, cutoff),    // and the notes of what they missed
   ]));
   /* the day that just closed, counted once (src/rollup.js); a failure only leaves `scene` reading it from `hits` */

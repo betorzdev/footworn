@@ -307,22 +307,32 @@ locally for `/verify`.
 4. `npx wrangler secret put ADMIN_TOKEN` (a long random string; it’s the dashboard’s password).
 5. `npm run deploy` → `https://footworn.<account>.workers.dev`.
 6. Open the dashboard with the token and register each site from **Sites** (or `npm run site:add -- <id> "<name>" "<origin> [<origin>…]" --remote`).
-   A database made before the Sites panel needs `npm run migrate` again (`0003_site_look.sql`, `0004_site_pieces.sql`).
+   A database made before the Sites panel needs `npm run migrate` again (`0003_site_look.sql`, `0004_site_pieces.sql`); so does one from before `0008_day_counts.sql`, right before `npm run deploy`.
 7. Optional: `npx wrangler secret put ANTHROPIC_API_KEY` for Claude's suggestions in the Sites panel
    (one call per *Suggest*, model `claude-opus-5-5`, low effort; without it the colour rules answer alone).
 
-Free plan room: 100 000 requests/day and 100 000 D1 writes/day; a pageview costs two writes and
-an event one, so about 50 000 pageviews a day. The live view adds one Durable Object request per
-counted hit (100 000 a day on the free plan, the same ceiling); an open dashboard's socket
-hibernates between hits and costs nothing while idle. D1 reads (5 million rows a day) go to the
-dashboard: it reads every village once when it opens, comes back or misses hits, then only what
-never comes live every five minutes (`/api/used`: today's and yesterday's pageviews). A village
-reads its 6 closed days from `daily`, a few hundred rows that the nightly cron sums once
-(`src/rollup.js`), and today's hits once, counted in the Worker: about as many rows as the site
-had hits today, where reading the week from `hits` cost every hit of the 7 days several times
-over (tens of thousands of rows a load for a site with 2 000 hits a day, which put a dashboard
-opened often past the daily cap). Every read of `hits` and `daily` stays on its days through an index
-(`test/plans.test.js`). The first `npm run deploy` creates the
+Free plan room: 100 000 requests/day and 100 000 D1 rows written/day; a hit is three (its row and
+its two indexes), and a visitor's first pageview of the day one more, so about 30 000 hits a day,
+pageviews and events together. The live view adds one Durable Object request per
+counted hit (100 000 a day on the free plan); an open dashboard's socket
+hibernates between hits and costs nothing while idle.
+
+D1 reads (5 million rows a day) go to the dashboard, not to the visits. D1 bills every row a query
+reads, and again each one it sorts or groups, so:
+
+- Closed days are read from `day_counts`, a few rows per page, referrer, browser... that the nightly
+  cron sums once (`src/rollup.js`): the village's 7 days, the history strip and the ledger.
+- Today is read from `hits` row by row, once, and counted in the Worker. The village does it when
+  the dashboard opens; from then on (the tab comes back, the socket drops, every five minutes for
+  what never comes live) it asks with `since` for the hits it has not seen, and `public/tally.js`
+  adds them. Yesterday up to now is read again every half hour at most.
+- The visits list reads the 2000 rows it gives, by the order they were written in.
+
+On a day of 15 000 hits: about 18 000 rows to open the dashboard, a hundred or so to come back to it, and
+about 20 000 for the ledger, 30 days or one. Every read of `hits` and `day_counts` stays on its days
+through an index, and none the open dashboard repeats sorts on the side (`test/plans.test.js`).
+
+The first `npm run deploy` creates the
 Durable Object (the `[[migrations]]` in `wrangler.toml`). Retention is `RETENTION_MONTHS` in
 `wrangler.toml` (25, the AEPD’s cap).
 
@@ -360,10 +370,9 @@ the width, no id), live and as the day's history; earlier days are only counts. 
 | `POST /api/icon?site=` | an image body (`Content-Type: image/…`, 40 KB at most, its bytes must say PNG, ICO or JPEG) is kept as the icon; any other body (`{ page? }`, JSON) has the Worker fetch it from that page or the site's first origin, as `site:icon` does; `422` when none is usable |
 | `DELETE /api/icon?site=` | forgets the icon: the pennant again |
 | `POST /api/look` | `{ page, palette? }` (JSON): the site's page read for a look, stored nowhere: `{ hints: { title, description, lang, themeColor, scheme, ogImage }, icon: { type, data (base64), url } \| null, ai: { look: { style, hue, shade, tint, pieces }, why } \| null, aiError? }`; `ai` only with an `ANTHROPIC_API_KEY` and the dashboard's `palette` (`{ tints: [8 × #rrggbb], roofs: { kit: #rrggbb } }`) |
-| `GET /api/scene?site=` | what the village draws, all counts: `pages`, `refs` and `views` (every one of the last 7 days, busiest first, each list cut at 200, `[{ value, hits }]`), `events` (every other event of the 7 days, by name, `[{ value, hits }]`), `week: { hits, views }` (the 7 days' pageviews and views opened: the village's size), `today: { hits, visitors, events, viewsTotal, loads, engaged, pages: [{ path, hits, loads, engaged, events }], refs: [{ ref, hits }], views: [{ view, hits }], viewPages: [{ path, view, hits }], byEvent: [{ event, hits }], eventPages: [{ path, event, hits }] }` (the used rate is `engaged / loads`, as in `/api/stats`; a view is a `screen` event with a `view`, so `viewsTotal` is inside `events`), `yesterday: { visitors, pages: [{ path, hits }] }` up to this time of day, and `hours: [{ hour, today, yesterday }]`, pageviews by Madrid hour. With `&day=` before today (`past: true` in the answer) it is the village as that day ended: `today` is that day, the 7 days end on it, `yesterday` is the whole day before |
-| `GET /api/used?site=` | `{ day, loads, engaged, pages: [{ path, loads, engaged }], yesterday: { visitors, pages: [{ path, hits }] } }`: what the live socket never brings, today's loads and used loads (in all and per page) and yesterday up to this time of day; the open dashboard asks for it every five minutes instead of the whole scene |
+| `GET /api/scene?site=` | what the village draws, all counts: `pages`, `refs` and `views` (every one of the last 7 days, busiest first, each list cut at 200, `[{ value, hits }]`), `events` (every other event of the 7 days, by name, `[{ value, hits }]`), `week: { hits, views }` (the 7 days' pageviews and views opened: the village's size), `today: { hits, visitors, events, viewsTotal, loads, engaged, pages: [{ path, hits, loads, engaged, events }], refs: [{ ref, hits }], views: [{ view, hits }], viewPages: [{ path, view, hits }], byEvent: [{ event, hits }], eventPages: [{ path, event, hits }] }` (the used rate is `engaged / loads`, as in `/api/stats`; a view is a `screen` event with a `view`, so `viewsTotal` is inside `events`), `yesterday: { visitors, pages: [{ path, hits }] }` up to this time of day, and `hours: [{ hour, today, yesterday }]`, pageviews by Madrid hour. With `&day=` before today (`past: true` in the answer) it is the village as that day ended: `today` is that day, the 7 days end on it, `yesterday` is the whole day before. `last` is the id of the newest hit counted: with `&since=<last>` the answer is only what came after it today, the same shape, each count to add to the answer before (`public/tally.js` does), with no `yesterday` unless `&before=1` |
 | `GET /api/days?site=&from=&to=` | `{ days: [{ day, visitors, hits }], gaps: [{ day, since, until, hits, visitors, note }] }`, visitors and pageviews per day (a day with none has no row): the bars of the history strip; with them the times the counter was down in those days (unix seconds; `hits` and `visitors` the estimate of what it missed, `null` when not known), noted with `gap:add` and never added into `days` |
-| `GET /api/visits?site=` | today's visits (Madrid's day), newest first, at most 2000, rounded: `{ day, now, visits: [{ minute, path, ref, device, browser, os, lang, country, first, event, props }] }`. Never the width, the second or an id |
+| `GET /api/visits?site=` | today's visits (Madrid's day), newest first, at most 2000, rounded: `{ day, now, last, visits: [{ minute, path, ref, device, browser, os, lang, country, first, event, props }] }`. Never a row's width, second or id. `last` as in `/api/scene`: with `&since=<last>`, only the ones after it |
 | `GET /api/live-ticket` | `{ ticket }`, good for 60 s, to open the live socket |
 | `GET /live?ticket=` | WebSocket: one JSON message per counted hit, `{ site, t, path, ref, device, browser, os, lang, first, country, event, props }`; send `ping`, get `pong` |
 | `GET /api/stats?site=&from=&to=` | `{ totals: { hits, visitors, events, loads, engaged }, days: [{ day, hits, visitors, events, engaged }], path, ref, browser, os, device, country, lang, events }`, each dimension `[{ value, hits, visitors }]` (`path` adds `loads` and `engaged`), top 30. `events` never counts `$engaged`; `loads` are the pageviews since the site's first `$engaged`, what the *used* rate divides by. Also `hours: [{ hour, hits }]` (Madrid hours), `weekdays: [{ weekday, hits }]` (0 is Sunday), `widths: [{ bucket, hits }]` (100 px buckets, pageviews only) and `previous: { from, to, hits, visitors, events, loads, engaged }`, the totals of the period of the same length just before. |
@@ -378,7 +387,7 @@ src/collect.js    a posted body → a row of hits (validation, referrer, device,
 src/ua.js         User-Agent → browser/OS families; the bot filter
 src/visitor.js    the daily salt and the "first today" flag
 src/stats.js      the API's queries
-src/rollup.js     the closed days' counts (`daily`), summed by the nightly cron, read by the village
+src/rollup.js     the closed days' counts (`day_counts`), summed by the nightly cron, read by the village, the strip and the ledger
 src/gaps.js       the times the counter was down (`gaps`): a note checked, kept, read with the days
 src/live.js       the live view: what a live message carries, and the Live Durable Object that relays it
 src/ticket.js     the live socket's 60-second ticket
@@ -386,7 +395,7 @@ src/auth.js       the bearer check
 src/sites.js      the Sites panel's writes: a site checked, saved, removed; its icon fetched or kept
 src/body.js       a request or response body read with a cap
 src/look.js       a site's page read for a suggested look: its hints, and Claude's reading when there is a key
-public/           footworn.js, the dashboard (index.html, app.js, gl.js, village.js, sound.js, live.js, ledger.js, history.js, visits.js, sites.js, wire.js, look.js, theme.js, style.css, tokens.css), privacy, demo,
+public/           footworn.js, the dashboard (index.html, app.js, gl.js, village.js, sound.js, live.js, ledger.js, history.js, visits.js, sites.js, wire.js, tally.js, look.js, theme.js, style.css, tokens.css), privacy, demo,
                   _headers (nosniff and no-referrer everywhere; the dashboard's CSP: no inline code, no framing)
                   fonts/TwemojiCountryFlags.woff2 (country flags where the system has none, Windows; Twemoji graphics © Twitter, CC-BY 4.0)
 migrations/       the D1 schema

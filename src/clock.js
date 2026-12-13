@@ -28,6 +28,19 @@ export function dayOf(secs) {
   return new Date((secs + offsetAt(secs)) * 1000).toISOString().slice(0, 10);
 }
 
+/* Madrid's hour (0-23) of the moment `secs`. The clocks change on the hour, so every moment of one
+   UTC hour has the same: worked out once for each, since a day's hits ask for it one by one. */
+const hours = new Map();
+export function hourOf(secs) {
+  const h = Math.floor(secs / HOUR);
+  let hour = hours.get(h);
+  if (hour === undefined) {
+    if (hours.size > 2000) hours.clear();
+    hours.set(h, hour = (h + offsetAt(h * HOUR) / HOUR) % 24);
+  }
+  return hour;
+}
+
 /* The moment, in unix seconds, Madrid's wall clock reads `wall` (unix seconds as if Madrid were
    UTC). In the hour the clocks skip it lands an hour on; in the hour they repeat, on the second. */
 export function fromWall(wall) { return wall - offsetAt(wall - offsetAt(wall)); }
