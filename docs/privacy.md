@@ -19,12 +19,15 @@ maps to it.
 | `lang`                     | Part of the browser's description (its language setting)            |
 | `first`                    | The daily "unique visitor" flag (a count, not an identifier)        |
 
-Besides the hits, `daily` keeps each closed day's counts, worked out from them once by the
-nightly cron (`src/rollup.js`) so the dashboard does not count every hit of the week again on
-each load: per site, day and one value (a page, a referrer host, a view, an event's name), how
-many pageviews, views or events it had. They are the counts the API already answers, "por página
-y agregadas diariamente" as the guide puts it; there is nothing in them about a visitor, and
-they are deleted with the hits they came from (retention below, and when a site is removed).
+Besides the hits, `day_counts` keeps each closed day's counts, worked out from them once by the
+nightly cron (`src/rollup.js`) so the dashboard does not count every hit of its range again on
+each load: per site, day and one value of one dimension (a page, a referrer host, a browser, a
+system, a device type, a country, a language, a screen width in 100 px steps, an hour of the day,
+a view, an event's name), how many pageviews or events it had and how many first pageviews of the
+day were among them. They are the counts the API already answers, "por página y agregadas
+diariamente" as the guide puts it, never two dimensions crossed; there is nothing in them about a
+visitor, and they are deleted with the hits they came from (retention below, and when a site is
+removed).
 
 `gaps` keeps the times the counter was down (D1 over its daily cap, say), written by the owner
 by hand (`npm run gap:add`), never by a visit: per site and Madrid day, when hits stopped being
@@ -111,6 +114,8 @@ person.
   first, at most 2000 per site: the minute, `path`, `ref` (hostname), `device`, the `browser` and
   `os` families, `lang`, `country`, `first`, and for an event its name and properties. At midnight
   in Madrid the list empties, as the village's windows go dark; earlier days are only counts.
+  With the list goes one number, `last`, how far it got in the order the hits were written, so the
+  open dashboard can ask for the ones after it; no row carries its own.
   The dashboard can turn the village back to any of them (`GET /api/scene` with a `day`, and
   `GET /api/days` for its strip of days): counts again, per day, with no list of visits.
 - **The live view** (`/live`, `liveMessage` in `src/live.js`): the same fields, the moment each
@@ -136,7 +141,7 @@ event and for a view opened inside a page, per page and per property value as we
    `/privacy` (served from `public/privacy.html`).
 2. **No long-lived identifiers**: Footworn sets nothing in the browser at all.
 3. **Retention ≤ 25 months**: `RETENTION_MONTHS` in `wrangler.toml` (25), applied nightly to
-   the hits, to their days' counts in `daily` and to the notes of their gaps in `gaps`.
+   the hits, to their days' counts in `day_counts` and to the notes of their gaps in `gaps`.
 4. **Review it periodically**: this file and the schema are the record of what is kept.
 
 Cloudflare acts as a processor (its DPA covers GDPR art. 28; the D1 database is created with

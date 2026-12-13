@@ -74,7 +74,7 @@ test('saving writes every field but the icon; removing takes the hits, their cou
     [round, ['sheos-forge']], [round, ['sheos-forge']], [round, ['sheos-forge']],
     ['DELETE FROM hits WHERE site = ?', ['sheos-forge']],
     ['DELETE FROM seen WHERE site = ?', ['sheos-forge']],
-    ['DELETE FROM daily WHERE site = ?', ['sheos-forge']],
+    ['DELETE FROM day_counts WHERE site = ?', ['sheos-forge']],
     ['DELETE FROM gaps WHERE site = ?', ['sheos-forge']],
     ['DELETE FROM sites WHERE id = ?', ['sheos-forge']],
   ]);

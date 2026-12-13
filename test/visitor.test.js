@@ -64,6 +64,6 @@ test("the nightly cron rotates the salt at Madrid's midnight only, and sums the 
   assert.notEqual(meta('salt'), s1);
   assert.equal(meta('salt_day'), '2026-12-02');
   assert.equal(seen(), 0);
-  assert.equal(meta('rolled'), '2026-12-01');
-  assert.deepEqual({ ...db.sqlite.prepare("SELECT kind, value, hits FROM daily WHERE day = '2026-12-01'").get() }, { kind: 'page', value: '/', hits: 1 });
+  assert.equal(meta('summed'), '2026-12-01');
+  assert.deepEqual({ ...db.sqlite.prepare("SELECT kind, value, hits FROM day_counts WHERE kind = 'page' AND day = '2026-12-01'").get() }, { kind: 'page', value: '/', hits: 1 });
 });

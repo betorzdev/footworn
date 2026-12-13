@@ -1,5 +1,5 @@
 /* Footworn's dashboard: the village. One classic script ties the parts together. It asks the token
-   once (kept in localStorage), reads /api/sites and /api/scene for each site, feeds the scene
+   once (kept in localStorage), reads /api/sites and /api/scene for each site (tally.js adds what comes after), feeds the scene
    (village.js), keeps the live socket (live.js), opens the ledger (ledger.js), hands the
    scene's cues to the sound (sound.js) and turns the village back to a past day when the history
    strip (history.js) asks: that day's /api/scene, nothing live. The view lives in
@@ -10,7 +10,7 @@
   var TOKEN_KEY = 'footworn.token';
   var $ = function (id) { return document.getElementById(id); };
   var state = { token: null, sites: [], icons: {}, site: null, day: null, viewDay: null, buffer: null, started: false, empty: false };   // `day`: today as last seen; `viewDay`: the past day on screen, null for today; `icons`: each site's icon as a blob URL
-  var scene = window.FootwornCity;
+  var scene = window.FootwornCity, tally = window.FootwornTally;
   var touch = !!(window.matchMedia && matchMedia('(hover: none)').matches);
 
   function load(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
@@ -108,7 +108,8 @@
     /* `iconOf`: the site whose icon was just changed, fetched again; the others keep theirs. */
     onChange: function (iconOf) {
       return api('/api/sites').then(function (sites) {
-        var had = state.site;
+        var had = state.site, ids = function (list) { return list.map(function (s) { return s.id; }).sort().join(' '); };
+        if (ids(sites) !== ids(state.sites)) kept = Object.create(null);   // a site more or less: which events are crossings changes, so the day is read again
         applySites(sites, iconOf);
         if (had && !sites.some(function (s) { return s.id === had; })) leave();
         return reloadAll();
@@ -199,7 +200,32 @@
     sitesPanel.refresh();
   }
 
-  /* Every village from /api/scene and every site's visits from /api/visits. Live hits that
+  /* What each site's answers add up to so far today: `{ scene, visits }`, as /api/scene and
+     /api/visits gave them, with what came after added (tally.js). `before`: when yesterday up to
+     this time of day was last read. D1 bills every row read and a busy day is thousands, so the
+     whole day is read once, when the dashboard opens; after that, only the hits it has not seen. */
+  var kept = Object.create(null);
+  var BEFORE_MS = 30 * 60 * 1000;   // yesterday up to now moves slowly, and costs every pageview it had
+  function readAll(id) {
+    var q = '?site=' + encodeURIComponent(id), at = Date.now();
+    return Promise.all([api('/api/scene' + q), api('/api/visits' + q)]).then(function (d) { return { id: id, scene: d[0], visits: d[1], before: at }; });
+  }
+  /* A site's day so far; with `list` false, its visits stay as they were (the next reload asks from there). */
+  function read(id, list) {
+    var k = kept[id];
+    if (!k || k.scene.day !== madridDay()) return readAll(id);
+    var q = '?site=' + encodeURIComponent(id), at = Date.now(), stale = at - k.before > BEFORE_MS;
+    return Promise.all([
+      api('/api/scene' + q + '&since=' + k.scene.last + (stale ? '&before=1' : '')),
+      list === false ? null : api('/api/visits' + q + '&since=' + k.visits.last),
+    ]).then(function (d) {
+      if (d[0].day !== k.scene.day || d[1] && d[1].day !== k.scene.day) return readAll(id);   // the day turned on the way
+      return { id: id, scene: tally.scene(k.scene, d[0]), visits: d[1] ? tally.visits(k.visits, d[1]) : k.visits, before: stale ? at : k.before };
+    });
+  }
+  function keep(answers) { answers.forEach(function (a) { kept[a.id] = a; }); }
+
+  /* Every village and every site's visits, read or brought up to date (`read`). Live hits that
      arrive meanwhile wait; once the answers are in, each is replayed only where it is newer than
      that answer, so a hit is not drawn or listed twice. A reload started later wins: an older
      one that finishes after it changes nothing. */
@@ -210,11 +236,9 @@
     if (state.viewDay) return reloadDay(mine, state.viewDay);
     strip.refresh();
     state.buffer = [];
-    return Promise.all(state.sites.map(function (s) {
-      var q = '?site=' + encodeURIComponent(s.id);
-      return Promise.all([api('/api/scene' + q), api('/api/visits' + q)]).then(function (d) { return { id: s.id, scene: d[0], visits: d[1] }; });
-    })).then(function (answers) {
+    return Promise.all(state.sites.map(function (s) { return read(s.id); })).then(function (answers) {
       if (mine !== generation) return;
+      keep(answers);
       var sceneAt = {}, listAt = {}, held = state.buffer || [];
       scene.setDay(null);
       answers.forEach(function (a) { scene.load(a.id, a.scene); sceneAt[a.id] = a.scene.now; listAt[a.id] = a.visits.now; });
@@ -274,16 +298,18 @@
     visits.clear(); scene.dayCut(reloadAll);
   }, 15000);
   /* What the live socket never brings, the used share (`$engaged` stays out of it) and yesterday
-     up to this time of day, the dashboard left open asks for every five minutes, from
-     /api/used: a few hundred rows read, where the whole scene of every site is thousands.
-     Everything else comes live, and the whole scene is read again when the socket comes back
-     after missing hits. */
+     up to this time of day, the dashboard left open asks for every five minutes: the few hits
+     since the last time. Everything else comes live, and what was missed is asked for when the
+     socket comes back. */
   setInterval(function () {
     if (!state.started || !state.token || !$('gate').hidden || document.hidden || state.viewDay || state.buffer) return;   // a past day does not change; a reload on its way brings it
     var mine = generation;
     state.sites.forEach(function (s) {
-      api('/api/used?site=' + encodeURIComponent(s.id)).then(function (u) {
-        if (mine === generation && !state.viewDay && u.day === state.day) scene.used(s.id, u);
+      if (!kept[s.id] || kept[s.id].scene.day !== state.day) return;   // nothing to add to: the next reload reads it
+      read(s.id, false).then(function (a) {
+        if (mine !== generation || state.viewDay || a.scene.day !== state.day) return;
+        keep([a]);
+        scene.used(a.id, { loads: a.scene.today.loads, engaged: a.scene.today.engaged, pages: a.scene.today.pages, yesterday: a.scene.yesterday });
       }).catch(function () { /* the next one, or the next reload, brings it */ });
     });
   }, 5 * 60 * 1000);
