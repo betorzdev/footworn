@@ -65,7 +65,10 @@ search engines blue, Reddit orange, YouTube red, Discord blurple, GitHub green, 
 newsletters ochre, any other web sand, direct white: `--village-src-*` in `tokens.css`). A
 referrer that is another of your sites (one of its origins) is no gate: it is the avenue from
 that site's quarter, with lanterns in that site's own colour where it comes in, the colour its
-skiers wear and its rows in the visits panel show. Where two quarters meet, an arch stands
+skiers wear and its rows in the visits panel show. From every gate a way runs to the square
+while houses fit between one and the next; with more gates than that, neighbouring ones share a
+way, which they reach by the street inside the wall, so the houses stand all round the square
+however many referrers there are. Where two quarters meet, an arch stands
 over their avenue: under its lintel six lanterns on each face, lit for today's crossings out
 of the quarter it faces (in that site's colour), and a label with both counts ("Pharloom ⇄ Hallownest 3 · 2"). The clock on the tower tells Madrid's time on a
 24-hour dial, like the ring of lamps: midnight at the top.
