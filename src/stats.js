@@ -45,6 +45,10 @@ const DIMS = ['path', 'ref', 'browser', 'os', 'device', 'country', 'lang'];
    had, whatever the days asked (test/plans.test.js). */
 const USER = "(+event IS NOT NULL AND event NOT LIKE '$%')";
 const ENGAGED = "(event IS '$engaged')";  // IS, not =: 0 on a pageview, never NULL
+/* What a read that names an event adds, so SQLite can use the (site, event, day) index: it leaves
+   `screen` out, to write a row less for each (migrations/0009_event_index.sql). `event IS NULL`
+   needs nothing more. A `screen` is read through (site, day). */
+const NAMED = "event <> 'screen'";
 /* A view: a `screen` event whose `view` is text (one that is not text is no view). */
 const VIEW = "event = 'screen' AND json_type(props, '$.view') = 'text'";
 /* A crossing: an event (no view) whose `to` is the id of another of the sites, whatever it is
@@ -61,7 +65,7 @@ const PV = 'event IS NULL';
 const own = d => ({ value: d, where: `${PV} AND ${d} IS NOT NULL` });
 export const KINDS = {
   page: { value: 'path', where: PV },
-  used: { value: 'path', where: "event = '$engaged'" },   // `=`: through the (site, event, day) index
+  used: { value: 'path', where: `event = '$engaged' AND ${NAMED}` },   // `=`: through the (site, event, day) index
   ref: own('ref'), browser: own('browser'), os: own('os'), device: own('device'), country: own('country'), lang: own('lang'),
   width: { value: '(width / 100) * 100', where: `${PV} AND width IS NOT NULL` },
   hour: { value: HOUR_SQL, where: PV },
@@ -78,7 +82,7 @@ export const SUMMED = 'summed';
    `loads`. Older pageviews could never have one, and would dilute the rate. Returns that day; a
    site that never sent one has no loads, and so no rate. */
 async function engagedSince(db, site) {
-  const first = await db.prepare(`SELECT MIN(day) AS day FROM hits WHERE site = ?1 AND event = '$engaged'`).bind(site).first();
+  const first = await db.prepare(`SELECT MIN(day) AS day FROM hits WHERE site = ?1 AND event = '$engaged' AND ${NAMED}`).bind(site).first();
   return first && /^\d{4}-\d{2}-\d{2}$/.test(first.day) ? first.day : '9999-12-31';
 }
 
@@ -182,21 +186,21 @@ export async function stats(db, { site, from, to, now = Date.now() }) {
   return out;
 }
 
-/* One event: by day, by page, and each property's values. */
+/* One event: by day, by page, and each property's values. Read once, and counted here: `screen`
+   has no index of its own, so each query about it reads every hit of the range. */
 export async function eventStats(db, { site, name, from, to }) {
-  const where = 'site = ?1 AND event = ?2 AND day BETWEEN ?3 AND ?4';
-  const q = sql => db.prepare(sql).bind(site, name, from, to);
-  const rows = await db.batch([
-    q(`SELECT COUNT(*) AS hits FROM hits WHERE ${where}`),
-    q(`SELECT day, COUNT(*) AS hits FROM hits WHERE ${where} GROUP BY day ORDER BY day`),
-    q(`SELECT path AS value, COUNT(*) AS hits FROM hits WHERE ${where} GROUP BY path ORDER BY hits DESC LIMIT ${TOP}`),
-    q(`SELECT je.key AS key, je.value AS value, COUNT(*) AS hits FROM hits, json_each(hits.props) AS je
-       WHERE ${where} GROUP BY je.key, je.value ORDER BY je.key, hits DESC`),
-  ]);
-  const res = rows.map(r => r.results || []);
+  const r = await db.prepare(`SELECT day, path, props, COUNT(*) AS hits FROM hits
+       WHERE site = ?1 AND event = ?2 AND day BETWEEN ?3 AND ?4${name === 'screen' ? '' : ` AND ${NAMED}`} GROUP BY day, path, props`).bind(site, name, from, to).all();
+  const days = new Map(), paths = new Map(), keys = new Map();
+  let hits = 0;
+  for (const row of r.results || []) {
+    hits += row.hits; add(days, row.day, row.hits); add(paths, row.path, row.hits);
+    for (const [k, v] of Object.entries(row.props ? JSON.parse(row.props) : {})) add(keys.get(k) || keys.set(k, new Map()).get(k), v, row.hits);
+  }
+  const list = m => [...m].map(([value, n]) => ({ value, hits: n })).sort((a, b) => b.hits - a.hits || order(a.value, b.value));
   const props = {};
-  for (const r of res[3]) (props[r.key] = props[r.key] || []).push({ value: r.value, hits: r.hits });
-  return { site, name, from, to, totals: res[0][0], days: res[1], paths: res[2], props };
+  for (const k of [...keys.keys()].sort(order)) props[k] = list(keys.get(k));
+  return { site, name, from, to, totals: { hits }, days: [...days].map(([day, n]) => ({ day, hits: n })).sort((a, b) => order(a.day, b.day)), paths: list(paths).slice(0, TOP), props };
 }
 
 /* What the village draws for one site, all of it counts:
