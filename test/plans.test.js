@@ -32,6 +32,7 @@ test('every read of hits, of the summary and of the gaps is held to its days by 
   const db = recorder();
   await stats(db, { ...range, now: NOW });
   await eventStats(db, { ...range, name: 'copy' });
+  await eventStats(db, { ...range, name: 'screen' });
   await scene(db, { site: 'one', now: NOW });
   await scene(db, { site: 'one', since: 7, before: true, now: NOW });
   await days(db, { ...range, now: NOW });
@@ -62,10 +63,44 @@ test('every read of hits, of the summary and of the gaps is held to its days by 
     const reads = plan.filter(d => /^(SCAN|SEARCH) (hits|day_counts|gaps)\b/.test(d));
     assert.ok(reads.length, sql);
     /* the day `$engaged` started: the first entry of (site, event, day), one row */
-    if (/MIN\(day\)/.test(sql)) { assert.deepEqual(reads, ['SEARCH hits USING COVERING INDEX hits_site_event (site=? AND event=?)']); continue; }
+    if (/MIN\(day\)/.test(sql)) { assert.deepEqual(reads, ['SEARCH hits USING COVERING INDEX hits_site_named (site=? AND event=?)']); continue; }
     for (const d of reads) assert.match(d, /^SEARCH (hits|day_counts|gaps) USING .*\bday[=><]/, `${d}\n${sql}`);
     /* D1 bills again every row sorted or grouped on the side: what the open dashboard asks for
        does neither (but the summary's own nightly counting, and the ledger's lists from the few rows of it) */
     if (/^SELECT/.test(sql) && !/FROM day_counts[\s\S]*GROUP BY kind, value/.test(sql) && !/event = \?2/.test(sql)) assert.ok(!plan.some(d => /TEMP B-TREE/.test(d)), `${plan.join('; ')}\n${sql}`);
   }
+});
+
+/* Writes are billed by the index entry: a `screen`, most of the hits, has one, and whatever
+   names another event finds it through the index `screen` left. */
+test('a screen writes no entry in the event index, and the other events are read through it', async () => {
+  const index = sqlite.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'hits' ORDER BY name").all();
+  assert.deepEqual(index.map(i => i.name), ['hits_site_day', 'hits_site_named']);
+  assert.match(index[1].sql, /WHERE event IS NULL OR event <> 'screen'$/);
+  const planOf = async name => {
+    const db = recorder();
+    await eventStats(db, { ...range, name });
+    return db.seen.map(({ sql, args }) => sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args).map(r => r.detail).find(d => /hits/.test(d)));
+  };
+  assert.deepEqual(await planOf('copy'), ['SEARCH hits USING INDEX hits_site_named (site=? AND event=? AND day>? AND day<?)']);
+  assert.deepEqual(await planOf('screen'), ['SEARCH hits USING INDEX hits_site_day (site=? AND day>? AND day<?)']);
+});
+
+test('the detail of an event: its days, pages and properties, the busiest first', async () => {
+  const db = d1();
+  const ins = db.sqlite.prepare("INSERT INTO hits (site, ts, day, path, event, props) VALUES (?, 1, ?, ?, ?, ?)");
+  for (const name of ['screen', 'copy']) {
+    ins.run('one', '2026-10-02', '/b/', name, '{"view":"map","lang":"es"}');
+    ins.run('one', '2026-10-01', '/', name, '{"view":"map","lang":"en"}');
+    ins.run('one', '2026-10-01', '/', name, '{"view":"game"}');
+    ins.run('one', '2026-10-01', '/a/', name, null);
+    ins.run('one', '2026-08-01', '/', name, null);          // out of the range
+    ins.run('two', '2026-10-01', '/', name, null);          // another site
+    assert.deepEqual(await eventStats(db, { ...range, name }), { site: 'one', name, from: range.from, to: range.to,
+      totals: { hits: 4 },
+      days: [{ day: '2026-10-01', hits: 3 }, { day: '2026-10-02', hits: 1 }],
+      paths: [{ value: '/', hits: 2 }, { value: '/a/', hits: 1 }, { value: '/b/', hits: 1 }],
+      props: { lang: [{ value: 'en', hits: 1 }, { value: 'es', hits: 1 }], view: [{ value: 'map', hits: 2 }, { value: 'game', hits: 1 }] } });
+  }
+  assert.deepEqual((await eventStats(db, { ...range, name: 'none' })).totals, { hits: 0 });
 });

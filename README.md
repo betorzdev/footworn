@@ -310,13 +310,13 @@ locally for `/verify`.
 4. `npx wrangler secret put ADMIN_TOKEN` (a long random string; it’s the dashboard’s password).
 5. `npm run deploy` → `https://footworn.<account>.workers.dev`.
 6. Open the dashboard with the token and register each site from **Sites** (or `npm run site:add -- <id> "<name>" "<origin> [<origin>…]" --remote`).
-   A database made before the Sites panel needs `npm run migrate` again (`0003_site_look.sql`, `0004_site_pieces.sql`); so does one from before `0008_day_counts.sql`, right before `npm run deploy`.
+   A database made before the Sites panel needs `npm run migrate` again (`0003_site_look.sql`, `0004_site_pieces.sql`); so does one from before `0008_day_counts.sql`, right before `npm run deploy`. One from before `0009_event_index.sql` only, right after the deploy instead. Pending migrations run all at once: with both to run, migrate, then deploy at once, with the dashboard closed meanwhile (the old Worker would read every hit of a site on each load).
 7. Optional: `npx wrangler secret put ANTHROPIC_API_KEY` for Claude's suggestions in the Sites panel
    (one call per *Suggest*, model `claude-opus-5-5`, low effort; without it the colour rules answer alone).
 
 Free plan room: 100 000 requests/day and 100 000 D1 rows written/day; a hit is three (its row and
-its two indexes), and a visitor's first pageview of the day one more, so about 30 000 hits a day,
-pageviews and events together. The live view adds one Durable Object request per
+its two indexes), a `screen` event two (`0009_event_index.sql`), and a visitor's first pageview of the
+day a little more: about 30 000 hits a day, pageviews and events together, or 40 000 when most are `screen`. The live view adds one Durable Object request per
 counted hit (100 000 a day on the free plan); an open dashboard's socket
 hibernates between hits and costs nothing while idle.
 
