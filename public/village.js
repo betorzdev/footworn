@@ -13,9 +13,11 @@
      their footprints; a page nobody opened today is shuttered, its lamp out;
    - every referrer is a gate in the wall where the quarter faces the valley (in the 7-day
      order, then direct), as wide as today's arrivals, with lanterns in its colour and the
-     footprints of who came through it; a referrer that is another of the sites (one of its
-     origins' hosts) is no gate: it is the avenue from that quarter, with lanterns in its colour
-     where it comes in;
+     footprints of who came through it; its way to the square is its own while there is room for
+     houses between one way and the next, else neighbouring gates share one, as wide as their
+     arrivals together, which they reach by the street inside the wall; a referrer that is
+     another of the sites (one of its origins' hosts) is no gate: it is the avenue from that
+     quarter, with lanterns in its colour where it comes in;
    - where two quarters meet, an arch over their avenue: under its lintel six lanterns on each
      face, lit for today's crossings out of that quarter (an event whose `to` names the other
      site: a click on a link to it), in that site's colour;
@@ -86,6 +88,7 @@
   var GAP = { post: 3.2, walk: 3.6, inner: 4.6, first: 8, firstMin: 15, shop: 9, shopSt: 4.2, outS: 5.5, outH: 6 };
   var GARLAND = 6;            // the lanterns of a stall's pole
   var RING = 10, LANE = 4.4;  // between two rings of houses; how far a house stands from a gate's lane, past one ring
+  var STREET = 1.5;           // how far inside the wall its street runs, where the gates that share a lane join it
   /* The wall a village's visits ask for (the 7 days' pageviews and views opened): a step every
      three times as many, so a site of a handful of visits a week already grows. */
   var STEPS = [[3, 23], [10, 26], [30, 29], [100, 32], [300, 35], [1000, 38], [3000, 41], [10000, 44], [Infinity, 47]];
@@ -327,7 +330,7 @@
     var o = { id: s.id, name: s.name, idx: i, draft: !!s.draft, look: lookOf(s), towers: [], towerBy: {}, lanes: [], laneBy: {},
       views: [], viewBy: {}, stalls: [], shops: [], shopBy: {}, workshops: [], R: null, kit: kitOf(s.style, s.pieces), steps: [], decals: [],
       visitors: 0, pageviews: 0, viewsToday: 0, events: 0, loads: 0, engaged: 0, yesterday: 0, week: 0, hours: [], loaded: false,
-      o: [0, 0, 0], hosts: s.hosts || [], houses: [], gates: [], walkers: [], sign: null, crossOut: {}, arches: [],
+      o: [0, 0, 0], hosts: s.hosts || [], houses: [], gates: [], ways: [], walkers: [], sign: null, crossOut: {}, arches: [],
       layer: null, sig: null, pending: false, builtAt: 0, labels: {}, pools: [], occ: [], glow: [] };
     o.tint = tintOf(o); o.palette = paletteOf(o);
     o.R = radii(o); return o;
@@ -346,6 +349,9 @@
      outside the last row, the houses round them: on one ring as long as they fit there (the
      gates in the gaps between them), else on rings behind it, the week's busiest inside, every
      ring leaving the gates' lanes free and each staggered half a house from the one inside it.
+     The lanes are as many as leave room for a house between two on the first ring: with more
+     gates than that, neighbours share one, or the lanes would take the whole stretch facing the
+     valley and crowd every house on the side with no gates.
      Behind the houses the workshops, one per event, by name, on a ring of their own (more when
      they do not fit), off the lanes too. The wall behind all that, wide enough for every gate
      and at least the visits' step (`sizeAll` adds the order between villages, and the fields).
@@ -362,7 +368,13 @@
       if (via[i]) return via[i].a;
       var k = j++; return arc ? arc[0] + (k + .5) / nl * (arc[1] - arc[0]) : one ? ang(Math.floor(k * slots / nl) + .5, slots) : ang(k + .5, nl);
     });
-    var keep = gateA.concat(links);
+    var span = arc ? arc[1] - arc[0] : TAU, nLanes = one ? nl : Math.min(nl, Math.max(1, Math.floor(span * first / (2 * LANE + PITCH.house))));
+    var laneA = gateA.slice(), own = gateA.map(function (a, i) { return i; }).filter(function (i) { return !via[i]; });   // each gate's lane: its own angle, or the middle of those that share it
+    if (nLanes < nl) for (var n = 0; n < nLanes; n++) {
+      var g0 = Math.ceil(n * nl / nLanes), g1 = Math.ceil((n + 1) * nl / nLanes) - 1, mid = (gateA[own[g0]] + gateA[own[g1]]) / 2;   // the gates stand in order and evenly
+      for (var g = g0; g <= g1; g++) laneA[own[g]] = mid;
+    }
+    var keep = laneA.concat(links);
     function near(a, at, room) { return keep.some(function (g) { return angDiff(a, g) * at < room; }); }
     /* Things on rings from radius `rr` out, `step` apart, one every `pitch`, none nearer a lane
        than `room`, a ring not full spreading them round. */
@@ -384,8 +396,8 @@
     var house = rings[rings.length - 1].r;
     fill(shops, s.shops.length, house + GAP.shop, PITCH.shop, PITCH.shop, LANE + 1.2, false, function (rr, S, angles) { return { r: rr, street: rr - GAP.shopSt, slots: S, angles: angles }; });
     var out = shops.length ? shops[shops.length - 1].r + GAP.outS : house + GAP.outH;
-    return { rows: rows, rings: rings, shops: shops, gateA: gateA, via: via, links: links, post: post, pave: post + 1.2, walk: walk, inner: inner, house: house, fields: null,
-      wall: Math.max(out, nl * PITCH.gate / (arc ? Math.max(1, arc[1] - arc[0]) : TAU), stepOf(s.week)) };   // room for the gates on the stretch they have
+    return { rows: rows, rings: rings, shops: shops, gateA: gateA, laneA: laneA, via: via, links: links, post: post, pave: post + 1.2, walk: walk, inner: inner, house: house, fields: null,
+      wall: Math.max(out, nl * PITCH.gate / Math.max(1, span), stepOf(s.week)) };   // room for the gates on the stretch they have
   }
   function stepOf(n) { for (var i = 0; i < STEPS.length; i++) if (n < STEPS[i][0]) return STEPS[i][1]; }
   /* Every village's radii, then the order: one with more visits than another is ORDER wider than
@@ -560,7 +572,8 @@
     var side = (Math.random() - .5) * g.w * .5, tan = [-Math.sin(g.a) * side, 0, Math.cos(g.a) * side];
     var path = [[g.end[0] + tan[0], 0, g.end[2] + tan[2]]];   // from the valley, or from the border under the arch
     path.push([g.pos[0] + tan[0], 0, g.pos[2] + tan[2]]);
-    walkRound(path, s, g.a, h.a, h.ring.street);
+    if (g.lane !== g.a) walkRound(path, s, g.a, g.lane, s.R.wall - STREET);   // by the street inside the wall to the lane it shares
+    walkRound(path, s, g.lane, h.a, h.ring.street);
     path.push(h.door);
     if (g.from) s.walkers.push({ path: path, d: 0, speed: SKI_V, ski: true, col: g.from.tint, h: h, seed: Math.random(), cue: c, lead: leadOf(g.from, s) });   // the other site's half of a crossing
     else s.walkers.push({ path: path, d: 0, speed: 2.3 + Math.random() * .7, col: g.col, h: h, seed: Math.random(), cue: c });
@@ -644,7 +657,7 @@
     for (var j = 0; j <= vs; j++) { var g = ang(j + i * .5, vs), d = angDiff(g, a); if (d < bd) { bd = d; best = g; } }
     return best;
   }
-  /* Any other event: out of the page's door, round its street to the gate's lane nearest the
+  /* Any other event: out of the page's door, round its street to the gates' lane nearest the
      workshop, out along it to the workshops' street and round to its door, in a scarf of its
      lantern's colour; there it works a moment, then leaves its crate (`worked`). Nobody walks
      when the page has no house, or motion is reduced: the crate is there at once. */
@@ -652,7 +665,7 @@
     var w = workshopOf(s, e);
     if (!w || !W) { e.n++; rebuild(s); return; }   // no workshop drawn to walk to: the count still goes up
     if (reduced || !h || !s.gates.length) { worked(s, w); return; }
-    var lane = s.gates.reduce(function (b, g) { return angDiff(g.a, w.a) < angDiff(b, w.a) ? g.a : b; }, s.gates[0].a);
+    var lane = s.gates.reduce(function (b, g) { return angDiff(g.lane, w.a) < angDiff(b, w.a) ? g.lane : b; }, s.gates[0].lane);
     var path = [h.door.slice()];
     walkRound(path, s, h.a, lane, h.ring.street);
     walkRound(path, s, lane, w.a, w.ring.street);
@@ -911,9 +924,18 @@
     var inBy = [];   // sisters that come in by the same avenue stand one behind the other on it
     s.gates = s.lanes.map(function (l, k) {
       var a = R.gateA[k], w = 1.1 + 2.4 * l.count / maxN, v = R.via[k];
-      if (v) { var j = inBy.filter(function (u) { return u === v.u; }).length; inBy.push(v.u); return { l: l, a: a, w: w, col: l.color, from: l.from, pos: at(o, a, R.wall - 3 - 2.6 * j), end: at(o, a, R.wall) }; }
-      return { l: l, a: a, w: w, col: l.color, pos: at(o, a, R.wall), end: at(o, a, R.wall + 9) };
+      if (v) { var j = inBy.filter(function (u) { return u === v.u; }).length; inBy.push(v.u); return { l: l, a: a, lane: a, w: w, col: l.color, from: l.from, pos: at(o, a, R.wall - 3 - 2.6 * j), end: at(o, a, R.wall) }; }
+      return { l: l, a: a, lane: R.laneA[k], w: w, col: l.color, pos: at(o, a, R.wall), end: at(o, a, R.wall + 9) };
     });
+    /* The lanes from the gates to the square, each as wide as the arrivals of the gates on it. */
+    s.ways = []; var maxW = 1;
+    s.gates.forEach(function (g) {
+      if (g.from) return;   // a sister's is its avenue (`sisterGate`)
+      var y = s.ways.filter(function (u) { return u.a === g.lane; })[0];
+      if (!y) s.ways.push(y = { a: g.lane, n: 0 });
+      y.n += g.l.count; maxW = Math.max(maxW, y.n);
+    });
+    s.ways.forEach(function (y) { y.k = y.n / maxW; y.w = Math.max(1, (1.1 + 2.4 * y.k) * .7); });
     /* The stalls fill the rows from the tower out, each row staggered half a stall from the one
        inside it, so the garlands and the villagers pass between them. */
     var k = 0; s.stalls = []; s.rowSlots = [];
@@ -1488,13 +1510,18 @@
     });
     s.houses.forEach(function (h, k) {
       var a = h.a + Math.PI / h.ring.slots, p = at(o, a, h.ring.r + .6);
-      if (!s.gates.some(function (g) { return angDiff(a, g.a) < .25; }) && !(R.links || []).some(function (l) { return angDiff(a, l) < .25; })) pine(M, p[0], 0, p[2], .55 + rand(k, 9) * .25, pines);
+      if (!s.gates.some(function (g) { return angDiff(a, g.lane) < .25; }) && !(R.links || []).some(function (l) { return angDiff(a, l) < .25; })) pine(M, p[0], 0, p[2], .55 + rand(k, 9) * .25, pines);
     });
     fields(M, s);
     // the wall, a gate per referrer
     hullWall(M, s);
     M.ring(o[0], .022, o[2], R.wall - 1.6, R.wall - .2, 128, G.mix(T.snow2, T.path, .45));   // where two quarters meet, a street
     var busiest = 1; s.lanes.forEach(function (l) { busiest = Math.max(busiest, l.count); });
+    s.ways.forEach(function (y, k) {
+      var ia = at(o, y.a, R.inner), ib = at(o, y.a, R.wall - STREET);
+      M.flat((ia[0] + ib[0]) / 2, .028, (ia[2] + ib[2]) / 2, y.w, R.wall - STREET - R.inner, T.path, 0, Math.atan2(Math.cos(y.a), Math.sin(y.a)));
+      prints(M, ib, ia, y.k, y.n, 50 + k, .036);
+    });
     s.gates.forEach(function (g) {
       var tan = [-Math.sin(g.a), 0, Math.cos(g.a)]; g.lights = [];
       if (g.from) { sisterGate(M, s, g, tan, busiest); g.label = labelAt('g' + g.l.key, [g.pos[0], 2.9, g.pos[2]], 'v-gate', function () { return view.site === s && !narrow(); }); }
@@ -1538,7 +1565,8 @@
       s.arches.push(mk);
     }
     /* A gate in the city's wall: two towers with lanterns in the lane's colour, a lintel, the road
-       out into the valley and the way in, worn as wide as today's arrivals. */
+       out into the valley, worn as wide as today's arrivals, and the way to the lane it shares, if
+       it does. */
     function gate(M, s, g, tan, busiest) {
       [-1, 1].forEach(function (sd) {
         var p = [g.pos[0] + tan[0] * sd * (g.w / 2 + .4), 0, g.pos[2] + tan[2] * sd * (g.w / 2 + .4)];
@@ -1554,9 +1582,16 @@
       M.box(g.pos[0] + Math.cos(g.a) * .17, 2.05, g.pos[2] + Math.sin(g.a) * .17, .04, .62, Math.min(1.4, g.w * .6), g.col, .2, -g.a);
       var mid = [(g.pos[0] + g.end[0]) / 2, 0, (g.pos[2] + g.end[2]) / 2], rot = Math.atan2(Math.cos(g.a), Math.sin(g.a));
       M.flat(mid[0], .03, mid[2], g.w, 9.5, T.path, 0, rot);
-      var ia = at(o, g.a, R.inner), ib = at(o, g.a, R.wall), im = [(ia[0] + ib[0]) / 2, 0, (ia[2] + ib[2]) / 2];
-      M.flat(im[0], .028, im[2], Math.max(1, g.w * .7), R.wall - R.inner, T.path, 0, rot);
-      prints(M, g.end, ia, g.l.count / busiest, g.l.count, 50 + s.gates.indexOf(g), .036);
+      prints(M, g.end, g.pos, g.l.count / busiest, g.l.count, 150 + s.gates.indexOf(g), .036);
+      var ib = at(o, g.a, R.wall - STREET - .5);   // in, over the street inside the wall
+      M.flat((g.pos[0] + ib[0]) / 2, .028, (g.pos[2] + ib[2]) / 2, Math.max(1, g.w * .7), STREET + .5, T.path, 0, rot);
+      if (g.lane !== g.a) {   // and along that street to the lane it shares
+        var pts = []; walkRound(pts, s, g.a, g.lane, R.wall - STREET);
+        for (var k = 1; k < pts.length; k++) {
+          var p = pts[k - 1], q = pts[k], dx = q[0] - p[0], dz = q[2] - p[2];
+          M.flat((p[0] + q[0]) / 2, .028, (p[2] + q[2]) / 2, 1, Math.hypot(dx, dz) + .3, T.path, 0, Math.atan2(dx, dz));
+        }
+      }
       g.label = labelAt('g' + g.l.key, [g.end[0], 1.4, g.end[2]], 'v-gate', function () { return view.site === s && !narrow(); });
     }
     /* Another site's way in: no gate, the avenue from its quarter, with two lantern posts in the
@@ -1588,7 +1623,7 @@
       for (var j = 0; j < S; j++) {
         var a = (j + off) / S * TAU, p = at(o, a, rr + (rand(j, rr) - .5) * .5); n++;
         if (rand(n, s.idx + 2) < .1) continue;
-        if (s.gates.some(function (g) { return angDiff(a, g.a) * rr < g.w / 2 + 1.8; })) continue;
+        if (s.gates.some(function (g) { return g.from && angDiff(a, g.a) * rr < g.w / 2 + 1.8; }) || s.ways.some(function (y) { return angDiff(a, y.a) * rr < y.w / 2 + 1.8; })) continue;
         if ((R.links || []).some(function (l) { return angDiff(a, l) * rr < 3; })) continue;
         if (placed.some(function (q) { return Math.hypot(q[0] - p[0], q[1] - p[2]) < q[2] + 1.4; })) continue;
         block(M, p[0], p[2], -a - Math.PI / 2 + (rand(n, 9) - .5) * .25, s.idx * 977 + n, null, s.occ);
@@ -1605,7 +1640,7 @@
   /* Everything a village's geometry is made from, rounded as far as the eye tells apart: while
      this stays the same, the village on screen is still right. */
   function signature(s) {
-    var a = [state.dark, state.hour, state.past, scale.unit, s.o.join(), s.R.wall, s.R.rings.length, s.loaded, s.R.gateA.map(function (x) { return x.toFixed(2); }).join()], maxN = 1;
+    var a = [state.dark, state.hour, state.past, scale.unit, s.o.join(), s.R.wall, s.R.rings.length, s.loaded, s.R.gateA.concat(s.R.laneA).map(function (x) { return x.toFixed(2); }).join()], maxN = 1;
     s.towers.forEach(function (t) { a.push(t.path, floors(t), warmOf(t), t.pv > 0, Math.ceil(t.ypv / scale.unit)); });
     s.lanes.forEach(function (l) { maxN = Math.max(maxN, l.count); });
     s.lanes.forEach(function (l) { a.push(l.key, Math.round(24 * l.count / maxN)); });
@@ -1626,7 +1661,7 @@
       var sg = signature(s); s.pending = false;
       if (sg === s.sig) return;
       s.sig = sg; s.builtAt = now; changed = true;
-      withKit(s, function () { if (s.loaded) layout(s); else { s.houses = []; s.gates = []; s.stalls = []; } village(s, state.dark); });
+      withKit(s, function () { if (s.loaded) layout(s); else { s.houses = []; s.gates = []; s.ways = []; s.stalls = []; } village(s, state.dark); });
     });
     if (changed) share();
     paintLabels(); paintHl();

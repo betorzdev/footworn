@@ -51,7 +51,10 @@ URL is a bookmark to a site, the open ledger, its range and an open event.
   yesterday was taller), the way to its door as wide and worn as today's visits, with their
   footprints; 24 street lamps round the square for today's pageviews by UTC hour, a brass ring
   at yesterday's, the current hour glowing; a gate per referrer (every one, then direct) in the
-  wall, as wide as today's arrivals, with the footprints of who came through it; a market stall per view opened inside a page (`screen`
+  wall, as wide as today's arrivals, with the footprints of who came through it (since 2026-12-14
+  neighbouring gates share their way to the square when there is no room for houses between one
+  way and the next: with 22 gates the ways took the whole valley side and every house stood
+  crowded on the other; a gate per referrer all the same); a market stall per view opened inside a page (`screen`
   events with a `view`, since 2026-10-05; the owner asked for the views in the scene and picked
   the market of three options; since 2026-10-06 every view, in rows of 10, 16, 22 round the
   tower: the owner wants nothing grouped, so the lamps and the houses move out as the counts
