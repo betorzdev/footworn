@@ -129,9 +129,10 @@
       var cut = rows.length < t.pageviews ? '<p class="soft">Counted from the latest ' + fmt(rows.length) + ' of today’s ' + fmt(t.pageviews) + ' page loads.</p>' : '';
       if (asEvent && evs.length < t.events) cut += '<p class="soft">Counted from the latest ' + fmt(evs.length) + ' of today’s ' + fmt(t.events) + ' events; the ledger has them all.</p>';
       var ledger = (view || asEvent) && state.view ? '<button type="button" class="btn small" data-ev="' + esc(v.event) + '">Open “' + esc(v.event) + '” in the ledger</button>' : '';
+      var means = asEvent ? window.FootwornEvents.means(v.event) : '';
       var fresh = state.unfold; state.unfold = false;   // the unfold plays once, not on every live repaint
       return '<div class="visit-detail' + (fresh ? ' unfold' : '') + '" id="visit-detail"><p class="kind' + (view || asEvent ? '' : ' is-visit') + '">' + (asEvent ? 'Event' : view ? 'A view opened in a page' : 'A visit to the site') + '</p>' +
-        '<p class="page-name">' + esc(asEvent ? v.event : view ? v.props.view : v.path) + '</p><dl class="facts">' + facts + '</dl>' +
+        '<p class="page-name">' + esc(asEvent ? v.event : view ? v.props.view : v.path) + '</p>' + (means ? '<p class="soft means">' + esc(means) + '</p>' : '') + '<dl class="facts">' + facts + '</dl>' +
         '<div class="ctx"><h3>Today, in counts</h3>' + ctx + cut + '</div>' + ledger +
         '<p class="soft">No id, no second, no width: nothing ties this row to any other.</p></div>';
     }
@@ -162,8 +163,8 @@
       state.order = names;
       if (!names.length) state.kinds = false;
       var any = Object.keys(state.pick).length > 0, picked = names.filter(function (k) { return state.pick[k]; });
-      var pill = function (key, label, n, dot) {
-        return '<button type="button" data-pick="' + esc(key) + '" aria-pressed="' + (key === ALL ? !any : !!state.pick[key]) + '">' + dot + '<span class="name">' + esc(label) + '</span>' +
+      var pill = function (key, label, n, dot, means) {
+        return '<button type="button" data-pick="' + esc(key) + '" aria-pressed="' + (key === ALL ? !any : !!state.pick[key]) + '">' + dot + '<span class="name">' + esc(label) + '</span>' + (means ? ' <span class="means">' + esc(means) + '</span>' : '') +
           (n == null ? '' : ' <b class="num' + (key !== ALL && now - (state.pulse[key] || 0) < PULSE ? ' pulse' : '') + '">' + fmt(n) + '</b>') + '</button>';
       };
       var eventPill = function (k) { return pill(k, k, by[k], '<span class="dot" data-c="' + tone(k) + '"></span>'); };
@@ -174,7 +175,7 @@
       $('visits-picked').hidden = state.kinds || !picked.length;
       $('visits-picked').innerHTML = state.kinds ? '' : picked.map(eventPill).join('');
       $('visits-kinds').hidden = !state.kinds; $('visits-list').hidden = state.kinds;
-      $('visits-kinds').innerHTML = state.kinds ? names.map(eventPill).join('') : '';
+      $('visits-kinds').innerHTML = state.kinds ? names.map(function (k) { return pill(k, k, by[k], '<span class="dot" data-c="' + tone(k) + '"></span>', window.FootwornEvents.means(k)); }).join('') : '';
       var t = o.totals(state.view);
       $('visits-count').textContent = fmt(t.pageviews) + (t.pageviews === 1 ? ' visit · ' : ' visits · ') + fmt(t.views) + (t.views === 1 ? ' view · ' : ' views · ') +
         fmt(t.other) + (t.other === 1 ? ' event' : ' events') + ' today' +

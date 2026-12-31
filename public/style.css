@@ -241,14 +241,15 @@ input {
 .pills .kinds-toggle i::before { content: "\25BE"; font-style: normal; }
 .pills .kinds-toggle[aria-expanded="true"] i::before { content: "\25B4"; }
 .pills.picked { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-.kinds { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 2px var(--s-2);
+.kinds { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 2px;
   padding: var(--s-1) var(--s-3) var(--s-3); }
 .kinds[hidden] { display: none; }
-.kinds button { display: flex; align-items: center; gap: var(--s-2); min-width: 0; min-height: 40px; padding: 0 var(--s-2); font: 600 var(--fs-s)/1.4 var(--font); color: var(--text);
+.kinds button { display: grid; grid-template-columns: auto 1fr auto; align-items: center; align-content: center; gap: 0 var(--s-2); min-width: 0; min-height: 40px; padding: var(--s-1) var(--s-2); font: 600 var(--fs-s)/1.4 var(--font); color: var(--text);
   background: transparent; border: 0; border-radius: var(--radius); cursor: pointer; text-align: left; }
-.kinds .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kinds b { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); transition: color var(--t-base); }
-.kinds button[aria-pressed="true"] b:not(.pulse) { color: inherit; }
+.kinds .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kinds b { grid-area: 1 / 3; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); transition: color var(--t-base); }
+.kinds .means { grid-area: 2 / 2 / auto / -1; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+.kinds button[aria-pressed="true"] b:not(.pulse), .kinds button[aria-pressed="true"] .means { color: inherit; }
 @media (max-width: 400px) { #visits-pills [data-pick] b { display: none; } }   /* one line whatever the counts: the line above already says them */
 .visit .props { font-size: var(--fs-xs); margin-left: var(--s-1); }
 @media (hover: hover) and (pointer: fine) { .visit:hover { background: var(--hover); } .tabs button:not([aria-selected="true"]):hover { color: var(--text); } .pills button:not([aria-pressed="true"], .on):hover, .kinds button:not([aria-pressed="true"]):hover { background: var(--hover); } }
@@ -320,6 +321,8 @@ td.v span, td.v .evt { position: relative; display: block; overflow: hidden; tex
 td.n { text-align: right; padding-left: var(--s-3); font-family: var(--font-num); font-size: var(--fs-num); font-variant-numeric: tabular-nums; }
 .panel .empty { color: var(--muted); font-size: var(--fs-s); margin: 0; }
 .evt { font: inherit; line-height: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; width: 100%; white-space: nowrap; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+/* What an event means, on the ruled line under its name. */
+.ledger .means { display: block; font-size: var(--fs-xs); line-height: var(--lh); color: var(--muted); white-space: normal; }
 .panel.detail { border-left: 0; padding: var(--lh) 0 0; }
 .detail:not([hidden]) { animation: rise var(--t-base) ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }

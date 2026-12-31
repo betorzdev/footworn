@@ -150,6 +150,8 @@
       Array.prototype.forEach.call(el.querySelectorAll('.fill[data-w]'), function (f) { f.style.width = f.dataset.w + '%'; });
     }
 
+    /* What an event means (public/events.js), under its name. */
+    function means(name) { var m = window.FootwornEvents.means(name); return m ? '<span class="means">' + esc(m) + '</span>' : ''; }
     /* One dimension: value, count, visitors, and for pages the share of loads used. Event names are buttons (keyboard and mouse open the detail). */
     function table(title, rows, key, countLabel, empty, clickable) {
       var max = rows.length ? rows[0][key] : 0;
@@ -158,7 +160,7 @@
       var body = rows.length ? rows.map(function (r) {
         var w = max ? Math.round(100 * r[key] / max) : 0;
         var cell = clickable
-          ? '<button type="button" class="evt" data-value="' + esc(r.value) + '">' + esc(r.value) + '</button>'
+          ? '<button type="button" class="evt" data-value="' + esc(r.value) + '">' + esc(r.value) + '</button>' + means(r.value)
           : '<span title="' + esc(r.value) + '">' + esc(r.value) + '</span>';
         return '<tr><td class="v"><div class="fill" data-w="' + w + '"></div>' + cell + '</td>' +
           '<td class="n num">' + fmt(r[key]) + '</td>' +
@@ -376,7 +378,7 @@
           var el = $('detail');
           el.hidden = false;
           el.innerHTML = '<header><h2><span class="sr-only">Event </span>' + esc(name) + '</h2><span class="muted num">event · ' + fmt(ev.totals.hits) + ' times</span><span class="grow"></span>' +
-            '<button class="btn" type="button" id="close-event">Close</button></header>' +
+            '<button class="btn" type="button" id="close-event">Close</button></header>' + means(name) +
             chartBlock('event', ev.days, ev.from, ev.to, true, el) +
             '<div class="grid">' + table('On page', ev.paths, 'hits', 'Times') +
             Object.keys(ev.props).map(function (k) { return table('Property · ' + k, ev.props[k], 'hits', 'Times'); }).join('') + '</div>';
