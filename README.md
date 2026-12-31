@@ -128,11 +128,10 @@ site (a page load) as it comes in, newest first: its referrer's gate colour, the
 came from, the country and the device. Between them, stepped back, every view opened inside a
 page (a `screen` event with a `view`: "charms", "game"), and every other event in its own colour
 with its properties, in the order they came, each with its country and device too; they sit
-together because they arrived together, never because anything ties them. A pill per kind with
-today's count (*Visits*, *Views*, then each event name) picks what is listed: press one or
-several, *All* for everything again. On a phone the pills keep to two lines and end in
-*+N more*, which unfolds the rest in place (*Less* folds them back); a pressed pill is moved up into
-those two lines, so a filter that is on never hides. Point at a row and the scene rings its
+together because they arrived together, never because anything ties them. One line of pills
+with today's counts picks what is listed: *All*, *Visits*, *Views* and *Events*, which swaps the
+list for every event name (press it again to go back). Press one or several, *All* for everything
+again; the picked events stay in sight on a line of their own. Point at a row and the scene rings its
 house and its gate; click it and it unfolds with everything it holds (country, device, browser
 and system, language, whether it was the first page of that visitor's day; a view's page and
 properties) and today's counts around it: its page's pageviews and used share, its referrer or

@@ -77,8 +77,10 @@
       <h2 id="visits-title"><button type="button" id="visits-fold" class="fold" aria-expanded="false" aria-controls="visits-body"><i aria-hidden="true"></i><span id="visits-when">Today</span></button></h2>
       <p id="visits-count" class="sub count">–</p>
       <div class="pills" id="visits-pills" role="group" aria-label="Show"></div>
+      <div class="pills picked" id="visits-picked" role="group" aria-label="Events picked" hidden></div>
     </header>
     <div class="visits-body" id="visits-body">
+      <div class="kinds" id="visits-kinds" role="group" aria-label="Events" hidden></div>
       <ol id="visits-list" class="visits-list" aria-labelledby="visits-title"></ol>
     </div>
     <div class="visits-past" id="visits-past" hidden>
