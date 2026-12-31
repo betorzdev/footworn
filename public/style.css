@@ -228,18 +228,30 @@ input {
 .visits-past { padding: var(--s-4); font-size: var(--fs-s); color: var(--muted); }
 .visits-past p { margin: 0 0 var(--s-3); }
 .visits-past b { color: var(--text); }
-/* What the list shows: a pill per kind (visits, views, each event name) with today's count. */
+/* What the list shows: one line of pills (All, Visits, Views, Events), the picked events on a line
+   of their own that slides sideways, and every event name in the list's place while Events is open. */
 .pills { display: flex; gap: var(--s-1); flex-wrap: wrap; margin-top: var(--s-2); }
+.pills[hidden] { display: none; }
 .pills button { font: 600 var(--fs-xs)/1 var(--font); color: var(--text); background: transparent; border: 1px solid var(--glass-line); border-radius: 999px;
-  min-height: 30px; padding: 0 var(--s-3); cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-1); }
-.pills button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+  min-height: 30px; padding: 0 var(--s-2); cursor: pointer; display: inline-flex; flex: none; align-items: center; gap: var(--s-1); white-space: nowrap; }
+.pills button[aria-pressed="true"], .pills .kinds-toggle.on, .kinds button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
 .pills b { font-weight: 600; transition: color var(--t-base); }
-.pills b.pulse { color: var(--accent); }
-.pills button[hidden] { display: none; }
-/* "+N more" and "Less", ending the pills' second line on a phone (visits.js, twoLines). */
-.pills .more { color: var(--muted); border-style: dashed; }
+.pills b.pulse, .kinds b.pulse { color: var(--accent); }
+.pills .kinds-toggle { margin-left: auto; }
+.pills .kinds-toggle i::before { content: "\25BE"; font-style: normal; }
+.pills .kinds-toggle[aria-expanded="true"] i::before { content: "\25B4"; }
+.pills.picked { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.kinds { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 2px var(--s-2);
+  padding: var(--s-1) var(--s-3) var(--s-3); }
+.kinds[hidden] { display: none; }
+.kinds button { display: flex; align-items: center; gap: var(--s-2); min-width: 0; min-height: 40px; padding: 0 var(--s-2); font: 600 var(--fs-s)/1.4 var(--font); color: var(--text);
+  background: transparent; border: 0; border-radius: var(--radius); cursor: pointer; text-align: left; }
+.kinds .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kinds b { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); transition: color var(--t-base); }
+.kinds button[aria-pressed="true"] b:not(.pulse) { color: inherit; }
+@media (max-width: 400px) { #visits-pills [data-pick] b { display: none; } }   /* one line whatever the counts: the line above already says them */
 .visit .props { font-size: var(--fs-xs); margin-left: var(--s-1); }
-@media (hover: hover) and (pointer: fine) { .visit:hover { background: var(--hover); } .tabs button:not([aria-selected="true"]):hover { color: var(--text); } .pills button:not([aria-pressed="true"]):hover { background: var(--hover); } }
+@media (hover: hover) and (pointer: fine) { .visit:hover { background: var(--hover); } .tabs button:not([aria-selected="true"]):hover { color: var(--text); } .pills button:not([aria-pressed="true"], .on):hover, .kinds button:not([aria-pressed="true"]):hover { background: var(--hover); } }
 
 /* Token form */
 .gate { position: fixed; left: 50%; top: 22vh; transform: translateX(-50%); width: min(var(--gate-w), calc(100vw - 2 * var(--s-4))); padding: var(--s-5); }
