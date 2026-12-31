@@ -104,7 +104,7 @@ and leaves a crate; and a crossing to another of your sites (an event whose `to`
 in this site's colour who skis from that page's door along the avenue to the border, where the
 arch lights a lantern. Someone on Hallownest who follows its link to Pharloom is seen crossing
 the city in two halves: the click in Hallownest's quarter, the arrival in Pharloom's, each on
-skis at three times a walker's pace (about 6.5 s a half, 13 s from the click to the door).
+skis at a walker's pace (about 19 s a half, 38 s from the click to the door).
 Each quarter draws only its own site's hits; an arrival counted while a crossing to it is
 still on its way waits at the border for that skier, so one picks up where the other left. Drag the snow to move over it, as on a map; right-drag (or Ctrl-drag) to
 turn and tilt; the wheel comes closer to what is under the pointer; let go moving and the camera
